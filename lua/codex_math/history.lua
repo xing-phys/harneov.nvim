@@ -1,0 +1,102 @@
+-- Rebuild a transcript from Codex history. Only display data is recovered:
+-- an old proposed edit must never become an actionable buffer selection.
+local M = {}
+
+function M.title(thread)
+  local title = thread.name or thread.preview or ""
+  title = title:match("Author's request:\n(.+)") or title
+  if title:find("^Act as a scientific manuscript editor%.") then
+    title = "Manuscript discussion"
+  end
+  title = vim.trim(title:gsub("%s+", " "):gsub("%c", ""))
+  return title ~= "" and title or "Untitled conversation"
+end
+
+local function unpack_prompt(text)
+  if not text:find("^Act as a scientific manuscript editor%.") then
+    return
+  end
+  local quote, request = text:match("Selected manuscript %(JSON%): ([^\n]+)\n\nAuthor's request:\n(.*)$")
+  if not quote then
+    return
+  end
+  local ok, p = pcall(vim.json.decode, quote)
+  if ok and type(p) == "table" and type(p.text) == "string" and type(p.source) == "string" then
+    return p, request, text:find("Propose a replacement for the exact selection", 1, true) ~= nil
+  end
+end
+
+local function transcript()
+  local messages = {}
+  local previous, revising
+  local function add(label, text)
+    if type(text) == "string" and text ~= "" then
+      table.insert(messages, { label = label, text = text })
+    end
+  end
+  local function consume(item)
+    if item.type == "userMessage" then
+      local parts = {}
+      for _, part in ipairs(item.content or {}) do
+        if part.type == "text" then
+          table.insert(parts, part.text)
+        elseif part.type == "localImage" or part.type == "image" then
+          table.insert(parts, "[Image attachment]")
+        end
+      end
+      local text = table.concat(parts, "\n")
+      local p, prompt, revision = unpack_prompt(text)
+      if p and not vim.deep_equal(p, previous) then
+        add("Selection · " .. p.source, p.text)
+      end
+      previous, revising = p, revision
+      add(revision and "Revision request" or "You", prompt or text)
+    elseif item.type == "agentMessage" or item.type == "plan" then
+      if revising and item.type == "agentMessage" then
+        local ok, obj = pcall(vim.json.decode, item.text)
+        if ok and type(obj) == "table" and type(obj.replacement) == "string" then
+          return add("Suggested wording · history", obj.replacement)
+        end
+      end
+      add("Codex", item.text)
+    elseif item.type == "imageGeneration" and item.savedPath then
+      add("Image", "![Generated image](<" .. item.savedPath .. ">)")
+    end
+  end
+  return messages, consume
+end
+
+function M.load(client, thread, done)
+  local messages, consume = transcript()
+  if thread.historyMode ~= "paginated" then
+    for _, turn in ipairs(thread.turns or {}) do
+      for _, item in ipairs(turn.items or {}) do
+        consume(item)
+      end
+    end
+    return done(messages)
+  end
+  -- Discard tool output page by page rather than retaining entire command logs.
+  local function page(cursor)
+    client:request("thread/items/list", {
+      threadId = thread.id,
+      sortDirection = "asc",
+      limit = 100,
+      cursor = cursor,
+    }, function(result, err)
+      if err or not (result and result.data) then
+        return done(nil, err or "Cannot load Codex history")
+      end
+      for _, entry in ipairs(result.data) do
+        consume(entry.item)
+      end
+      if result.nextCursor then
+        return page(result.nextCursor)
+      end
+      done(messages)
+    end)
+  end
+  page()
+end
+
+return M

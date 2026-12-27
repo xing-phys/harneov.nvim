@@ -1,15 +1,117 @@
 local rpc = require("codex_math.rpc")
 local requests = require("codex_math.requests")
 local Passage = require("codex_math.passage")
+local history = require("codex_math.history")
 local Session = {}
 Session.__index = Session
 
 function Session:failed(message)
-  self.busy, self.turn, self.queued = false, nil, nil
+  self.busy, self.turn, self.queued, self.switching = false, nil, nil, false
   self.revising, self.replacement = nil, nil
   self.view:finish()
   self.view:message("Error", message)
   self.view:status(self.client and not self.client.closed and "Ready" or "Disconnected")
+end
+
+function Session:update_bar()
+  self.view:bar(self.model, self.effort, self.remaining, self.thread)
+end
+
+function Session:adopt(result)
+  local t = result.thread
+  self.thread = t.id
+  self.model = result.model or t.model or self.opts.model
+  self.effort = self.opts.effort or result.reasoningEffort or t.reasoningEffort
+  self.override_model, self.override_effort = false, self.opts.effort ~= nil
+  self.initial_policy = { sandboxPolicy = result.sandbox, approvalPolicy = result.approvalPolicy }
+  self.restore_policy, self.remaining, self.picker = nil, nil, nil
+  self.stopping, self.items = false, {}
+  self:update_bar()
+  self.view:status("Ready")
+end
+
+function Session:thread_params()
+  return {
+    cwd = self.cwd,
+    model = self.opts.model,
+    sandbox = self.opts.sandbox,
+    approvalPolicy = self.opts.approval_policy,
+  }
+end
+
+function Session:switch(target)
+  local view = self.view
+  if self.busy or self.switching or self.client.closed then
+    return
+  end
+  if view.passage then
+    return vim.notify(
+      "Dismiss the attached passage with x before switching sessions.",
+      vim.log.levels.WARN
+    )
+  end
+  if view.draft and vim.api.nvim_buf_is_valid(view.draft) then
+    local draft = table.concat(vim.api.nvim_buf_get_lines(view.draft, 0, -1, false), "\n")
+    if draft ~= "" or vim.fn.bufwinid(view.draft) ~= -1 then
+      return vim.notify(
+        "Send or clear the current draft and close the composer first.",
+        vim.log.levels.WARN
+      )
+    end
+  end
+  if target and target.status and target.status.type == "active" then
+    return vim.notify("That session is still running.", vim.log.levels.WARN)
+  end
+  local params = self:thread_params()
+  if target then
+    params.threadId = target.id
+    params.excludeTurns = target.historyMode == "paginated"
+  end
+  self.switching, self.picker = true, nil
+  view:status(target and "Loading history…" or "Starting session…")
+  local function unsubscribe(id)
+    self.client:request("thread/unsubscribe", { threadId = id }, function() end)
+  end
+  local function failed(err)
+    self.switching = false
+    view:status("Ready")
+    vim.notify("Cannot switch Codex sessions: " .. err, vim.log.levels.ERROR)
+  end
+  -- Keep the current transcript and thread until the entire replacement is ready.
+  self.client:request(target and "thread/resume" or "thread/start", params, function(result, err)
+    local t = result and result.thread
+    if err or not (t and t.id) then
+      return failed(err or "Missing thread ID")
+    end
+    if (target and t.id ~= target.id) or (t.cwd and t.cwd ~= self.cwd) then
+      if t.id ~= self.thread then
+        unsubscribe(t.id)
+      end
+      return failed("Unexpected conversation or working directory")
+    end
+    local function install(messages, history_err)
+      if history_err then
+        unsubscribe(t.id)
+        return failed(history_err)
+      end
+      local old = self.thread
+      if view.draft and vim.api.nvim_buf_is_valid(view.draft) then
+        vim.api.nvim_buf_delete(view.draft, { force = true })
+        view.draft = nil
+      end
+      view:restore(messages)
+      self:adopt(result)
+      self.switching = false
+      if old ~= t.id then
+        unsubscribe(old)
+      end
+    end
+    if target then
+      history.load(self.client, t, install)
+    else
+      install({})
+    end
+  end)
 end
 
 function Session:start()
@@ -25,18 +127,16 @@ function Session:start()
       self:event(...)
     end,
     ready = function(client)
-      client:request("thread/start", {
-        cwd = self.cwd,
-        model = self.opts.model,
-        sandbox = self.opts.sandbox,
-        approvalPolicy = self.opts.approval_policy,
-      }, function(result, err)
+      client:request("thread/start", self:thread_params(), function(result, err)
         if err or not (result and result.thread and result.thread.id) then
           return client:fail(err or "No thread ID returned by Codex")
         end
-        self.thread = result.thread.id
-        self.initial_policy = { sandboxPolicy = result.sandbox, approvalPolicy = result.approvalPolicy }
-        self.view:status("Ready")
+        self:adopt(result)
+        local callback = self.after_connect
+        self.after_connect = nil
+        if callback and not self.busy then
+          callback()
+        end
         if self.queued then
           self:begin()
         end
@@ -51,6 +151,8 @@ function Session:begin()
   self.view:status(self.revising and "Revising…" or "Thinking…")
   local params = {
     threadId = self.thread,
+    model = self.override_model and self.model or nil,
+    effort = self.override_effort and self.effort or nil,
     input = { { type = "text", text = prompt, text_elements = {} } },
   }
   if self.view.passage then
@@ -82,6 +184,9 @@ function Session:begin()
 end
 
 function Session:send(text, revise)
+  if self.switching then
+    return false
+  end
   if not text:find("%S") then
     return false
   end
@@ -107,6 +212,7 @@ function Session:send(text, revise)
   end
   self.revising, self.replacement = revise, nil
   self.view:message(revise and "Revision request" or "You", text)
+  self.picker = nil
   self.busy, self.queued, self.stopping = true, passage and passage:prompt(text, revise) or text, false
   if self.thread then
     self:begin()
@@ -145,11 +251,25 @@ local activity = {
 }
 
 function Session:event(method, p)
-  if p.threadId ~= self.thread or not self.busy then
+  if not self.thread or p.threadId ~= self.thread then
     return
   end
   local id = p.turnId or (p.turn and p.turn.id)
   if self.turn and id and id ~= self.turn then
+    return
+  end
+  if method == "thread/tokenUsage/updated" then
+    local usage = p.tokenUsage
+    local limit = usage.modelContextWindow
+    self.remaining = nil
+    if limit and limit > 0 and usage.last and usage.last.totalTokens then
+      self.remaining =
+        math.max(0, math.min(100, math.floor(100 * (1 - usage.last.totalTokens / limit) + 0.5)))
+    end
+    self:update_bar()
+    return
+  end
+  if not self.busy then
     return
   end
   local view, item = self.view, p.item

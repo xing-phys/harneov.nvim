@@ -61,6 +61,49 @@ existing direct-transfer override at
 This repository does not replace that module. If terminal detection times out
 over SSH in Ghostty, try `SNACKS_GHOSTTY=1 nvim`.
 
+## Models, reasoning effort and saved sessions
+
+Inside the chat, press a key in Normal mode or run the corresponding command
+from your manuscript. Type to filter the Snacks picker and press **Enter** to
+select. A dot marks the current choice.
+
+| Key | Command | Action |
+| --- | --- | --- |
+| **m** | `:CodexModel` | Choose a model from the connected Codex server |
+| **e** | `:CodexEffort` | Choose a reasoning effort supported by that model |
+| **s** | `:CodexSessions` | Search and resume saved conversations for this directory |
+| **n** | `:CodexNew` | Start a fresh thread using the configured defaults |
+
+The top bar shows the model, effort and last six characters of the thread ID.
+Once Codex reports context usage, the bar estimates the percentage left from
+the latest token count and the model's reported context window. This measures
+conversation space, not account quota. The estimate disappears on a model or
+thread change until Codex provides a new reading.
+
+Changes to model and effort apply from the next prompt in this conversation.
+Switching models preserves your effort if supported, otherwise the plugin
+uses the new model's default. These controls never edit `~/.codex/config.toml`.
+
+### Continue a conversation across Neovim and the CLI
+
+Open Neovim in the same working directory and run `:CodexSessions`. The
+picker shows non-archived interactive sessions from the current Codex account
+on this host, newest first. Search by title, date, source or short ID. Select
+a session to restore its messages, math and local image previews, then press
+**i** to continue. Earlier manuscript revisions appear as historical text.
+Select the passage again if you want to apply a new revision.
+
+For the other direction, use `:echo b:codex_thread_id` in the chat to get
+its full ID. After the turn finishes, use `codex resume <thread-id>` from
+the same directory and Codex home. Finish in one client before switching
+to the other. Open chats do not live-sync across clients.
+
+Before switching or starting a session, finish or interrupt the current turn,
+send or clear your draft, and press **x** to dismiss any pending revision
+and detach its passage. If a history request fails, the previous conversation
+stays open. Use `:CodexReset` to explicitly discard local state and restart
+a disconnected server.
+
 ## Discuss or revise a manuscript
 
 1. In a Markdown, Typst, LaTeX or other text buffer, use **v** for a phrase
@@ -100,7 +143,7 @@ filetype and your request. Follow-ups include the attached passage again.
 These turns request a read-only sandbox and decline command and file-change
 approval requests. Normal chat resumes the thread's original policy after
 detaching. Detaching stops including the passage in new prompts. Previous
-messages remain in the thread. Use `:CodexReset` for a fresh conversation.
+messages remain in the thread. Use `:CodexNew` for a fresh conversation.
 
 ## General chat
 
@@ -161,6 +204,7 @@ specs[1].opts = {
   math = true,
   images = true,
   -- model = "...",
+  -- effort = "high", -- must be supported by the selected model
   -- sandbox = "read-only",
   -- approval_policy = "on-request",
 }
@@ -188,4 +232,5 @@ and Neovim. It does not require a model account or graphics terminal.
 ```sh
 nvim --headless -u NONE -i NONE -l tests/run.lua
 nvim --headless -u NONE -i NONE -l tests/passage.lua
+nvim --headless -u NONE -i NONE -l tests/controls.lua
 ```

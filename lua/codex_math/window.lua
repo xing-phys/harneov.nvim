@@ -83,6 +83,9 @@ function M.show(view, layout)
   end
   view.layout, view.win = layout, win
   local wo = vim.wo[win][0]
+  if view.winbar then
+    wo.winbar = view.winbar
+  end
   wo.number, wo.relativenumber, wo.signcolumn = false, false, "no"
   wo.wrap, wo.linebreak, wo.breakindent = true, true, true
   wo.foldenable, wo.spell, wo.cursorline = false, false, false
@@ -92,6 +95,9 @@ function M.show(view, layout)
 end
 
 function M.compose(session, revise)
+  if session.switching then
+    return vim.notify("Wait for the conversation to load.", vim.log.levels.WARN)
+  end
   local view = session.view
   if revise ~= nil then
     view.draft_revise = revise

@@ -1,0 +1,160 @@
+local history = require("codex_math.history")
+local M = {}
+
+local function warn(message)
+  vim.notify(message, vim.log.levels.WARN)
+end
+
+local function pick(title, choices, callback)
+  if #choices == 0 then
+    return warn("No options available for " .. title)
+  end
+  local ok, snacks = pcall(require, "snacks")
+  local select_item = ok and snacks.picker.select or vim.ui.select
+  select_item(choices, {
+    prompt = title,
+    format_item = function(choice)
+      return choice.label
+    end,
+    snacks = { layout = { layout = { zindex = 80 } } },
+  }, function(choice)
+    if choice then
+      callback(choice)
+    end
+  end)
+end
+
+local function marked(active, text)
+  return (active and "●  " or "   ") .. text
+end
+
+local function supported(model, effort)
+  for _, option in ipairs(model.supportedReasoningEfforts or {}) do
+    if option.reasoningEffort == effort then
+      return true
+    end
+  end
+  return false
+end
+
+local function model_picker(session, models, select_effort, valid)
+  local choices = {}
+  for _, model in ipairs(models) do
+    local current = model.model == session.model or model.id == session.model
+    if select_effort and current then
+      for _, option in ipairs(model.supportedReasoningEfforts or {}) do
+        local effort = option.reasoningEffort
+        table.insert(choices, {
+          label = marked(effort == session.effort, effort .. "  " .. (option.description or "")),
+          effort = effort,
+        })
+      end
+      break
+    elseif not select_effort and not model.hidden then
+      local name = model.displayName or model.model
+      if name ~= model.model then
+        name = name .. "  ·  " .. model.model
+      end
+      table.insert(choices, { label = marked(current, name), model = model, current = current })
+    end
+  end
+  local title = select_effort and ("Reasoning effort · " .. (session.model or "default model"))
+    or "Codex model"
+  pick(title, choices, function(choice)
+    if not valid() or choice.current then
+      return
+    end
+    if select_effort then
+      session.effort = choice.effort
+    else
+      local model = choice.model
+      session.model = model.model
+      session.remaining = nil
+      if not supported(model, session.effort) then
+        session.effort = model.defaultReasoningEffort
+      end
+      session.override_model = true
+    end
+    session.override_effort = true
+    session:update_bar()
+  end)
+end
+
+local function thread_picker(session, threads, valid)
+  local choices = {}
+  for _, thread in ipairs(threads) do
+    if thread.cwd == session.cwd and not thread.ephemeral then
+      local date = os.date("%Y-%m-%d %H:%M", thread.updatedAt or thread.createdAt or 0)
+      local source = thread.source == "cli" and "CLI" or "Codex"
+      local text = ("%s  %s  %s  %s"):format(date, source, thread.id:sub(-6), history.title(thread))
+      table.insert(choices, { label = marked(thread.id == session.thread, text), thread = thread })
+    end
+  end
+  if #choices == 0 then
+    return warn("No saved Codex sessions in " .. session.cwd)
+  end
+  pick("Codex sessions · " .. vim.fs.basename(session.cwd), choices, function(choice)
+    if valid() and choice.thread.id ~= session.thread then
+      session:switch(choice.thread)
+    end
+  end)
+end
+
+function M.open(session, action)
+  if session.client.closed then
+    return warn("Codex disconnected. Use :CodexReset.")
+  end
+  if session.busy or session.switching then
+    return warn("Wait for Codex to finish first.")
+  end
+  if not session.thread then
+    session.after_connect = function()
+      M.open(session, action)
+    end
+    return
+  end
+  if action == "new" then
+    return session:switch()
+  end
+
+  -- Ignore late results after another picker, thread switch, or buffer close.
+  local token = {}
+  session.picker = token
+  local function valid()
+    return session.picker == token
+      and not session.client.closed
+      and not session.busy
+      and not session.switching
+  end
+  local threads = action == "sessions"
+  local params = { limit = 100 }
+  if threads then
+    params.cwd = session.cwd
+    params.sortKey = "updated_at"
+    params.sourceKinds = { "cli", "vscode", "appServer" }
+    params.currentAccountOnly = true
+  end
+  local rows = {}
+  local function page(cursor)
+    params.cursor = cursor
+    session.client:request(threads and "thread/list" or "model/list", params, function(result, err)
+      if not valid() then
+        return
+      end
+      if err or not (result and result.data) then
+        return warn(err or "No list returned by Codex")
+      end
+      vim.list_extend(rows, result.data)
+      if result.nextCursor then
+        return page(result.nextCursor)
+      end
+      if threads then
+        return thread_picker(session, rows, valid)
+      end
+      model_picker(session, rows, action == "effort", valid)
+    end)
+  end
+  page()
+end
+
+return M

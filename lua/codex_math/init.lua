@@ -4,6 +4,7 @@ local render = require("codex_math.render")
 local View = require("codex_math.view")
 local Session = require("codex_math.session")
 local Passage = require("codex_math.passage")
+local controls = require("codex_math.controls")
 
 local M = {}
 local defaults = { cmd = { "codex", "app-server" }, layout = "vsplit", math = true, images = true }
@@ -62,6 +63,11 @@ local function open(root, layout)
   local function compose()
     window.compose(session)
   end
+  for key, action in pairs({ m = "model", e = "effort", s = "sessions", n = "new" }) do
+    map(key, function()
+      controls.open(session, action)
+    end, "Codex " .. action)
+  end
   map("i", compose, "Ask Codex")
   map("<CR>", compose, "Ask Codex")
   map("r", function()
@@ -85,6 +91,16 @@ function M.open(layout)
   return open(cwd(), layout)
 end
 
+function M.control(action)
+  local root = cwd()
+  local existing = sessions[root]
+  local session = open(root)
+  if action == "new" and not existing then
+    return
+  end
+  controls.open(session, action)
+end
+
 local function warn(message)
   vim.notify(message, vim.log.levels.WARN)
 end
@@ -100,6 +116,9 @@ function M.ask(prompt, revise, first, last)
   local root = cwd()
   local session = sessions[root]
   local view = session and session.view
+  if session and session.switching then
+    return warn("Wait for the conversation to load.")
+  end
   if first then
     if session and session.busy then
       return warn("Wait for the current reply or use :CodexStop.")

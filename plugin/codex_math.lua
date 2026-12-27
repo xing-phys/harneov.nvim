@@ -46,3 +46,14 @@ end, { desc = "Interrupt the Codex turn" })
 command("CodexReset", function()
   require("codex_math").reset()
 end, { desc = "Discard the transcript and start another thread" })
+
+for command_name, action in pairs({
+  CodexModel = "model",
+  CodexEffort = "effort",
+  CodexSessions = "sessions",
+  CodexNew = "new",
+}) do
+  command(command_name, function()
+    require("codex_math").control(action)
+  end, { desc = "Codex " .. action })
+end

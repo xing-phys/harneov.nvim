@@ -102,9 +102,14 @@ function M.detach(view)
   if view.math then
     view.math:detach()
   end
+  M.clear_images(view)
+end
+
+function M.clear_images(view)
   for _, image in ipairs(view.images) do
     image:close()
   end
+  view.images = {}
 end
 
 return M

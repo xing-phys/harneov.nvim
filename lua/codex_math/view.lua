@@ -26,6 +26,24 @@ function View:replace(first, last, content)
   end
 end
 
+-- Use a buffer-local window bar so the model stays visible while scrolling.
+-- Escape statusline directives in model names supplied by the server.
+function View:bar(model, effort, remaining, id)
+  local info = { model or "Default model", effort or "auto" }
+  if remaining then
+    table.insert(info, ("~%d%% context left"):format(remaining))
+  end
+  self.winbar = " "
+    .. table.concat(info, "  ·  "):gsub("%%", "%%%%"):gsub("%c", " ")
+    .. "%= "
+    .. id:sub(-6):gsub("%%", "%%%%"):gsub("%c", " ")
+    .. " "
+  vim.b[self.buf].codex_thread_id = id
+  for _, win in ipairs(vim.fn.win_findbuf(self.buf)) do
+    vim.wo[win][0].winbar = self.winbar
+  end
+end
+
 function View:status(value)
   self.state = value
   local text = value .. "   ·   i ask   G latest   q hide"
@@ -40,12 +58,64 @@ function View:status(value)
   end
   self.footer = api.nvim_buf_set_extmark(self.buf, ns, api.nvim_buf_line_count(self.buf) - 1, 0, {
     id = self.footer,
+    virt_lines = {
+      {
+        { "m ", "Identifier" },
+        { "model  ", "Comment" },
+        { "e ", "Identifier" },
+        { "effort  ", "Comment" },
+        { "s ", "Identifier" },
+        { "sessions  ", "Comment" },
+        { "n ", "Identifier" },
+        { "new", "Comment" },
+      },
+    },
+    virt_lines_above = true,
     virt_text = { { text, "Comment" } },
     virt_text_pos = "overlay",
   })
 end
 
 local colors = { You = "Identifier", Codex = "Title", Error = "DiagnosticError", Image = "Special" }
+
+function View:label(row, label)
+  api.nvim_buf_set_extmark(self.buf, ns, row, 0, {
+    end_col = #label,
+    hl_group = colors[label] or "Comment",
+    priority = 200,
+    virt_text = { { "  ────────────", "NonText" } },
+  })
+end
+
+local function header(cwd)
+  return "Codex   " .. vim.fn.fnamemodify(cwd, ":~"):gsub("%c", " ")
+end
+
+-- Restore in a single buffer edit. Re-parsing Markdown for every saved
+-- message makes revisiting long manuscript conversations very expensive.
+function View:restore(messages)
+  local content = { header(self.cwd) }
+  local marks = {}
+  for _, message in ipairs(messages) do
+    local label = message.label:gsub("%c", " ")
+    table.insert(marks, { #content + 1, label })
+    vim.list_extend(content, { "", label, "" })
+    vim.list_extend(content, lines(message.text))
+  end
+  table.insert(content, "")
+  self.cursor, self.footer, self.current = nil, nil, nil
+  render.clear_images(self)
+  api.nvim_buf_clear_namespace(self.buf, ns, 0, -1)
+  self:replace(0, -1, content)
+  api.nvim_buf_set_extmark(self.buf, ns, 0, 0, { end_col = 5, hl_group = "Title" })
+  for _, mark in ipairs(marks) do
+    self:label(mark[1], mark[2])
+  end
+  for _, win in ipairs(vim.fn.win_findbuf(self.buf)) do
+    api.nvim_win_set_cursor(win, { #content, 0 })
+  end
+  render.images(self, 1, #content, table.concat(content, "\n"))
+end
 
 function View:message(label, text)
   self:finish()
@@ -54,12 +124,7 @@ function View:message(label, text)
   local content = { "", label, "" }
   vim.list_extend(content, lines(text))
   self:replace(start, start, content)
-  api.nvim_buf_set_extmark(self.buf, ns, start + 1, 0, {
-    end_col = #label,
-    hl_group = colors[label] or "Comment",
-    priority = 200,
-    virt_text = { { "  ────────────", "NonText" } },
-  })
+  self:label(start + 1, label)
   if label == "Image" then
     render.images(self, start + 3, start + #content, text)
   end
@@ -129,8 +194,7 @@ function View.new(cwd, opts)
   vim.bo[buf].undolevels = -1
   vim.bo[buf].filetype = "codex_math"
   vim.b[buf].codex_cwd = cwd
-  local header = "Codex   " .. vim.fn.fnamemodify(cwd, ":~"):gsub("%c", " ")
-  api.nvim_buf_set_lines(buf, 0, -1, false, { header, "" })
+  api.nvim_buf_set_lines(buf, 0, -1, false, { header(cwd), "" })
   api.nvim_buf_set_extmark(buf, ns, 0, 0, { end_col = 5, hl_group = "Title" })
   vim.bo[buf].modifiable = false
   return self
