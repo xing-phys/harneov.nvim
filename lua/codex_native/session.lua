@@ -9,7 +9,7 @@ local Session = {}
 Session.__index = Session
 
 function Session:failed(message)
-  self.busy, self.turn, self.queued, self.switching = false, nil, nil, false
+  self.busy, self.turn, self.queued, self.switching, self.cli = false, nil, nil, false, nil
   self.revising, self.replacement, self.operation, self.items = nil, nil, nil, {}
   self.view:finish()
   activity.finish(self)
@@ -321,8 +321,8 @@ function Session:operation_start(kind, instructions)
   if self.view.passage or #self.attachments > 0 then
     return ui.warn("Detach the passage and clear queued context first.")
   end
-  if self.mode == "plan" and kind == "review" then
-    return ui.warn("Leave plan mode with /default before a review.")
+  if self:readonly() and kind == "review" then
+    return ui.warn("Leave plan or read-only mode before starting a separate review.")
   end
   local params, method = { threadId = self.thread }, "thread/compact/start"
   if kind == "review" then
@@ -331,6 +331,7 @@ function Session:operation_start(kind, instructions)
     params.target = instructions ~= "" and { type = "custom", instructions = instructions }
       or { type = "uncommittedChanges" }
   end
+  self.picker = nil
   self:reset_turn()
   self.operation, self.busy, self.stopping = kind, true, false
   self.view:status(kind == "review" and "Reviewing…" or "Compacting…")

@@ -55,6 +55,17 @@ end
 wait(function()
   return s.thread
 end)
+local notices = {}
+local notify = vim.notify
+vim.notify = function(msg)
+  table.insert(notices, msg)
+end
+write("invalid.txt", string.char(255))
+vim.uv.fs_symlink(root .. "/README.md", tmp .. "/outside.md")
+vim.cmd("CodexAttach invalid.txt")
+vim.cmd("CodexAttach outside.md")
+assert(#s.attachments == 1 and #notices == 2)
+vim.notify = notify
 vim.cmd("CodexBuffer")
 vim.cmd("CodexDiagnostics")
 vim.cmd("CodexQuickfix")
@@ -132,6 +143,14 @@ for command, expect in pairs({
   assert(not text(s.panel.buf):find("internal fixture"))
   s.panel.close()
 end
+c.ask("/agents")
+vim.cmd("normal \r")
+vim.cmd("normal r")
+wait(function()
+  return text(s.panel.buf):find("Child verified units")
+end)
+s.panel.close()
+assert(text(buf) == "unsaved fixture\nselected words")
 c.ask("/changes")
 assert(vim.fn.getqflist()[1].bufnr == buf)
 vim.cmd.cclose()
@@ -151,6 +170,34 @@ wait(function()
 end)
 assert(#s.order == 5 and s.logs.cmd.body == "all passed")
 assert(not text():find("all passed"))
+local requests = require("codex_native.requests")
+local confirm = vim.fn.confirm
+local calls = 0
+vim.fn.confirm = function(_, _, default)
+  calls = calls + 1
+  assert(default == 1)
+  return 2
+end
+local response
+local function grant()
+  requests.handle(
+    s,
+    "item/permissions/requestApproval",
+    { threadId = s.thread, permissions = { network = { enabled = true } } },
+    function(result)
+      response = result
+    end
+  )
+end
+c.ask("/permissions read")
+vim.notify = function() end
+grant()
+assert(calls == 0 and next(response.permissions) == nil)
+c.ask("/permissions default")
+grant()
+assert(calls == 1 and response.permissions.network.enabled and response.scope == "turn")
+vim.fn.confirm = confirm
+vim.notify = notify
 api.nvim_buf_delete(v.buf, { force = true })
 vim.cmd.cd(root)
 vim.fn.delete(tmp, "rf")

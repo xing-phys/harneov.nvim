@@ -48,13 +48,10 @@ local function table_layout(buf, node)
         )
       end
       if gap > 0 then
-        api.nvim_buf_set_extmark(
-          buf,
-          ns,
-          r,
-          last,
-          { virt_text = { { string.rep(i == 2 and "─" or " ", gap), "NonText" } }, virt_text_pos = "inline" }
-        )
+        api.nvim_buf_set_extmark(buf, ns, r, last, {
+          virt_text = { { string.rep(i == 2 and "─" or " ", gap), "NonText" } },
+          virt_text_pos = "inline",
+        })
       end
     end
   end

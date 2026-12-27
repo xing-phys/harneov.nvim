@@ -14,13 +14,18 @@ end
 
 local function status(s)
   local rows = {
-    s.name or "Conversation",
+    ui.single(s.name or "Conversation"),
     s.thread,
     s.cwd,
     "",
     "Model       " .. (s.model or "default") .. " · " .. (s.effort or "auto"),
     "Mode        " .. (s.mode or "default"),
     "Policy      " .. (s:readonly() and "read-only" or s.policy or "configured"),
+    "Sandbox     "
+      .. (s:readonly() and "readOnly" or (s.initial_policy.sandboxPolicy or {}).type or "configured"),
+    "Approvals   " .. (s:readonly() and "never" or s.policy == "ask" and "untrusted" or type(
+      s.initial_policy.approvalPolicy
+    ) == "string" and s.initial_policy.approvalPolicy or "configured"),
     "Session     " .. s.view.state,
   }
   if s.parent then

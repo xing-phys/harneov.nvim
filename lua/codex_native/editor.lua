@@ -3,6 +3,17 @@ local ui = require("codex_native.ui")
 local context = require("codex_native.context")
 local M = {}
 
+-- Honor autoread for reported patches. Never reload a dirty buffer.
+function M.refresh(s, changes)
+  for _, change in ipairs(changes) do
+    local path = context.path(s.cwd, change.kind.move_path or change.path)
+    local buf = path and context.loaded(path)
+    if buf and not vim.bo[buf].modified and vim.api.nvim_get_option_value("autoread", { buf = buf }) then
+      vim.cmd("silent! checktime " .. buf)
+    end
+  end
+end
+
 -- Open existing project files only. Never interpolate a server path into Ex.
 function M.jump(s, name, row, col)
   local path = context.path(s.cwd, name)
@@ -12,7 +23,7 @@ function M.jump(s, name, row, col)
   if s.panel and s.panel.valid() then
     s.panel.close()
   end
-  local buf = vim.fn.bufadd(path)
+  local buf = context.loaded(path) or vim.fn.bufadd(path)
   local win = vim.fn.bufwinid(buf)
   if s.view.layout == "float" then
     require("codex_native.window").hide(s.view)
@@ -47,6 +58,10 @@ local function in_link(line, col)
 end
 
 function M.link(s, allow_url)
+  local record = s.view.tools[api.nvim_win_get_cursor(0)[1]]
+  if record and record.path then
+    return M.jump(s, record.path)
+  end
   local col = api.nvim_win_get_cursor(0)[2] + 1
   local line = api.nvim_get_current_line()
   local dest = in_link(line, col)

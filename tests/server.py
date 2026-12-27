@@ -174,6 +174,10 @@ for line in sys.stdin:
             emit(id=msg["id"], result={"data": entries[1:]})
         else:
             emit(id=msg["id"], result={"data": entries[:1], "nextCursor": "older"})
+    elif method == "thread/read":
+        assert p["threadId"] == "child"
+        emit(id=msg["id"], result={"thread":{"id":"child","historyMode":"legacy",
+            "turns":[{"items":[{"type":"agentMessage","text":"Child verified units."}]}]}})
     elif method == "thread/resume":
         key = p["threadId"]
         assert p["excludeTurns"] == (saved[key]["historyMode"] == "paginated")

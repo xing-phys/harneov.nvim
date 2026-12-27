@@ -30,7 +30,7 @@ end
 function M.scoped(s, callback)
   local thread = s.thread
   return function(...)
-    if not s.client.closed and not s.switching and s.thread == thread then
+    if not s.client.closed and not s.switching and (not thread or s.thread == thread) then
       return callback(...)
     end
   end
@@ -84,7 +84,11 @@ function M.panel(s, title, lines, opts)
     end
     local cursor = api.nvim_win_get_cursor(win)
     local follow = opts.follow and cursor[1] == api.nvim_buf_line_count(buf)
-    local rows = type(content) == "string" and vim.split(content, "\n", { plain = true }) or content
+    local rows = vim.split(
+      type(content) == "string" and content or table.concat(content, "\n"),
+      "\n",
+      { plain = true }
+    )
     vim.bo[buf].modifiable = true
     api.nvim_buf_set_lines(buf, 0, -1, false, rows)
     vim.bo[buf].modifiable = false

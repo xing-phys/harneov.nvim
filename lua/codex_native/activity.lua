@@ -128,7 +128,7 @@ end
 
 function M.paint(s, rec)
   local view = s.view
-  if view.current or not rec then
+  if not rec or (view.current and not rec.row) then
     return
   end
   if not rec.row then
@@ -191,6 +191,9 @@ end
 function M.event(s, method, p)
   local rec = s.logs[p.itemId]
   if method == "item/started" or method == "item/completed" then
+    if p.item.type == "fileChange" and method == "item/completed" and p.item.status == "completed" then
+      require("codex_native.editor").refresh(s, p.item.changes)
+    end
     rec = register(s, p.item, method == "item/completed")
     if not rec then
       return
@@ -291,7 +294,7 @@ function M.show(s, kind)
   end
   if kind == "steps" then
     return panel(s, "Plan", function()
-      local rows = { s.explanation or "Current turn", "" }
+      local rows = { ui.single(s.explanation or "Current turn"), "" }
       for _, step in ipairs(s.plan) do
         local tag = ({ completed = "✓", inProgress = "●", pending = "○" })[step.status] or "·"
         table.insert(rows, tag .. "  " .. ui.single(step.step))
@@ -325,6 +328,36 @@ function M.show(s, kind)
       local a = s.agents[id]
       local detail = panel(s, "Agent · " .. (a.path or id), function()
         return id .. "\n" .. (a.status or "") .. "\n\n" .. (a.text or "")
+      end, { footer = "r read conversation · Backspace agents · q close" })
+      detail.key("r", function()
+        ui.request(s, "thread/read", { threadId = id, includeTurns = true }, function(result)
+          if not detail.valid() then
+            return
+          end
+          require("codex_native.history").load(s.client, result.thread, function(messages, err)
+            if not detail.valid() then
+              return
+            end
+            if err then
+              return ui.warn(err)
+            end
+            local lines = {}
+            for _, msg in ipairs(messages) do
+              if not msg.tool then
+                table.insert(lines, msg.label .. "\n" .. msg.text)
+              end
+            end
+            if #lines == 0 then
+              return ui.warn("No saved messages for this agent.")
+            end
+            local child = panel(s, "Agent history", function()
+              return table.concat(lines, "\n\n")
+            end, { syntax = "markdown", footer = "Backspace agents · q close" })
+            child.key("<BS>", function()
+              M.show(s, "agents")
+            end)
+          end)
+        end)
       end)
       detail.key("<BS>", function()
         M.show(s, "agents")

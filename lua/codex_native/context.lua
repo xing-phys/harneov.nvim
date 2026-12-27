@@ -30,14 +30,21 @@ local function snapshot(label, text)
   if #text > MAX_TEXT then
     return nil, "Text exceeds 256 KiB. Attach a smaller selection."
   end
-  if
-    text:find("%z")
-    or not pcall(vim.json.encode, text)
-    or vim.fn.iconv(text, "utf-8", "utf-8") ~= text
-  then
+  if text:find("%z") or vim.fn.list2str(vim.fn.str2list(text, true), true) ~= text then
     return nil, "Only UTF-8 text or a supported image can be attached."
   end
   return { label = label, body = text }
+end
+
+function M.loaded(path)
+  for _, buf in ipairs(api.nvim_list_bufs()) do
+    if api.nvim_buf_is_loaded(buf) and vim.bo[buf].buftype == "" then
+      local name = api.nvim_buf_get_name(buf)
+      if name == path or (name ~= "" and vim.uv.fs_realpath(name) == path) then
+        return buf
+      end
+    end
+  end
 end
 
 local function buffer(buf, label)
@@ -63,8 +70,8 @@ local function file(s, name)
     return { label = rel, path = path, input = { type = "localImage", path = path } }
   end
   -- Read loaded buffers in preference to stale content on disk.
-  local buf = vim.fn.bufnr(path)
-  if buf ~= -1 and api.nvim_buf_is_loaded(buf) then
+  local buf = M.loaded(path)
+  if buf then
     local item, err = buffer(buf, rel)
     if item then
       item.path = path
@@ -143,6 +150,9 @@ M.update = update
 function M.add(s, item, err)
   if not item then
     return ui.warn(err)
+  end
+  if item.body and #item.body > MAX_TEXT then
+    return ui.warn("Text exceeds 256 KiB.")
   end
   if s.switching or s.cli then
     return ui.warn("Wait for the current session.")
@@ -301,8 +311,11 @@ function M.build(s, text, prompt)
   for _, item in ipairs(items) do
     table.insert(labels, ui.single(item.label))
     if item.input then
-      if item.input.type == "localImage" and M.path(s.cwd, item.path) ~= item.path then
-        return nil, "Attachment no longer available: " .. item.label
+      if item.input.type == "localImage" then
+        local path, _, size = M.path(s.cwd, item.path)
+        if path ~= item.path or size > MAX_IMAGE then
+          return nil, "Attachment unavailable or too large: " .. item.label
+        end
       end
       table.insert(input, item.input)
     else

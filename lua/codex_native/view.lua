@@ -206,7 +206,7 @@ end
 
 function View.new(cwd, opts)
   local buf = api.nvim_create_buf(true, true)
-  local self = setmetatable({ buf = buf, cwd = cwd, opts = opts, images = {} }, View)
+  local self = setmetatable({ buf = buf, cwd = cwd, opts = opts, images = {}, tools = {} }, View)
   api.nvim_buf_set_name(buf, "codex://" .. buf .. "/" .. vim.fs.basename(cwd))
   vim.bo[buf].bufhidden = "hide"
   vim.bo[buf].undolevels = -1

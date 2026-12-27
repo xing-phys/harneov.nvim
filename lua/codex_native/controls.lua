@@ -52,7 +52,7 @@ local function model_picker(session, models, select_effort, valid)
     else
       local model = choice.model
       session.model = model.model
-      session.remaining = nil
+      session.remaining, session.usage = nil, nil
       if not supported(model, session.effort) then
         session.effort = model.defaultReasoningEffort
       end
