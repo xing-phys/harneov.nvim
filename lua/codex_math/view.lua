@@ -1,0 +1,129 @@
+local api = vim.api
+local render = require("codex_math.render")
+local ns = api.nvim_create_namespace("codex_math")
+local View = {}
+View.__index = View
+
+local function lines(text)
+  return vim.split(text:gsub("\r\n", "\n"), "\n", { plain = true })
+end
+
+-- The final empty line carries status in virtual text. Follow output only in
+-- windows that were already at the end, so reading history is uninterrupted.
+function View:replace(first, last, content)
+  local count = api.nvim_buf_line_count(self.buf)
+  local follow = {}
+  for _, win in ipairs(vim.fn.win_findbuf(self.buf)) do
+    if api.nvim_win_get_cursor(win)[1] == count then
+      table.insert(follow, win)
+    end
+  end
+  vim.bo[self.buf].modifiable = true
+  api.nvim_buf_set_lines(self.buf, first, last, true, content)
+  vim.bo[self.buf].modifiable = false
+  for _, win in ipairs(follow) do
+    api.nvim_win_set_cursor(win, { api.nvim_buf_line_count(self.buf), 0 })
+  end
+end
+
+function View:status(value)
+  self.state = value
+  local text = value .. "   ·   i ask   G latest   q hide"
+  self.footer = api.nvim_buf_set_extmark(self.buf, ns, api.nvim_buf_line_count(self.buf) - 1, 0, {
+    id = self.footer,
+    virt_text = { { text, "Comment" } },
+    virt_text_pos = "overlay",
+  })
+end
+
+local colors = { You = "Identifier", Codex = "Title", Error = "DiagnosticError", Image = "Special" }
+
+function View:message(label, text)
+  self:finish()
+  local start = api.nvim_buf_line_count(self.buf) - 1
+  local content = { "", label, "" }
+  vim.list_extend(content, lines(text))
+  self:replace(start, start, content)
+  api.nvim_buf_set_extmark(self.buf, ns, start + 1, 0, {
+    end_col = #label,
+    hl_group = colors[label] or "Comment",
+    priority = 200,
+    virt_text = { { "  ────────────", "NonText" } },
+  })
+  if label == "Image" then
+    render.images(self, start + 3, start + #content, text)
+  end
+  return start + 3
+end
+
+function View:flush()
+  local m = self.current
+  if not m or #m.chunks == 0 then
+    return
+  end
+  local delta = table.concat(m.chunks)
+  m.chunks = {}
+  local last = api.nvim_buf_line_count(self.buf) - 1
+  local tail = api.nvim_buf_get_lines(self.buf, last - 1, last, true)[1]
+  self:replace(last - 1, last, lines(tail .. delta))
+end
+
+function View:delta(id, text)
+  if not self.current or self.current.id ~= id then
+    local first = self:message("Codex", "")
+    self.current = { id = id, first = first, chunks = {} }
+    self:status("Writing…")
+  end
+  local m = self.current
+  table.insert(m.chunks, text)
+  if #m.chunks == 1 then
+    vim.defer_fn(function()
+      if self.current == m and api.nvim_buf_is_loaded(self.buf) then
+        self:flush()
+      end
+    end, 55)
+  end
+end
+
+-- The completed item is authoritative. Some servers send only this event,
+-- others stream a draft first. Never append the final answer twice.
+function View:complete(id, text)
+  if not self.current or self.current.id ~= id then
+    self:delta(id, "")
+  end
+  self:finish(text)
+end
+
+function View:finish(final)
+  if not self.current then
+    return
+  end
+  local first = self.current.first
+  if not final then
+    self:flush()
+  end
+  self.current = nil
+  local last = api.nvim_buf_line_count(self.buf) - 1
+  local visible = table.concat(api.nvim_buf_get_lines(self.buf, first, last, true), "\n")
+  if final and final ~= visible then
+    self:replace(first, last, lines(final))
+  end
+  render.images(self, first, api.nvim_buf_line_count(self.buf) - 1, final or visible)
+end
+
+function View.new(cwd, opts)
+  local buf = api.nvim_create_buf(true, true)
+  local self = setmetatable({ buf = buf, cwd = cwd, opts = opts, images = {} }, View)
+  api.nvim_buf_set_name(buf, "codex://" .. buf .. "/" .. vim.fs.basename(cwd))
+  vim.bo[buf].bufhidden = "hide"
+  vim.bo[buf].undolevels = -1
+  vim.bo[buf].filetype = "codex_math"
+  vim.b[buf].codex_cwd = cwd
+  local header = "Codex   " .. vim.fn.fnamemodify(cwd, ":~"):gsub("%c", " ")
+  api.nvim_buf_set_lines(buf, 0, -1, false, { header, "" })
+  api.nvim_buf_set_extmark(buf, ns, 0, 0, { end_col = 5, hl_group = "Title" })
+  vim.bo[buf].modifiable = false
+  return self
+end
+
+return View
