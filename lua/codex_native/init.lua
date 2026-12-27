@@ -104,6 +104,14 @@ local function open(root, layout)
   map("gx", function()
     editor.link(session, true)
   end, "Open link")
+  map("<2-LeftMouse>", function()
+    local rec = view.tools[api.nvim_win_get_cursor(0)[1]]
+    if rec then
+      activity.detail(session, rec)
+    else
+      editor.link(session, true)
+    end
+  end, "Follow link or inspect activity")
   map("yc", function()
     editor.yank_code(session)
   end, "Copy fenced code")

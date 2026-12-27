@@ -1,0 +1,10 @@
+{
+  "name": "codex-native.nvim",
+  "private": true,
+  "type": "module",
+  "description": "Optional local diagram renderer for codex-native.nvim",
+  "dependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "beautiful-mermaid": "1.1.3"
+  }
+}

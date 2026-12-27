@@ -47,6 +47,21 @@ $$
 
 ![Oscillation](oscillation.png)
 
+| Quantity | Role |
+| --- | --- |
+| Amplitude | Initial scale |
+| Damping | Envelope decay |
+
+```mermaid
+flowchart LR
+  X[Initial state] --> Y[Time evolution]
+  Y --> Z[Observable]
+```
+
+See the [local guide](README.md:1) or the note.[^1]
+
+[^1]: This example uses a simulated Codex response.
+
 ```latex
 $literal$ \(example\)
 ![example](oscillation.png)

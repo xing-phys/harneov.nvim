@@ -40,6 +40,11 @@ function M.check()
   else
     health.warn("Enable snacks.image for inline plots")
   end
+  if require("codex_native.markdown").available() then
+    health.ok("Local Mermaid renderer installed")
+  else
+    health.info("Optional diagrams need Node and npm ci --ignore-scripts in the plugin checkout.")
+  end
   if vim.env.SSH_CONNECTION then
     health.info("SSH detected. Equations need a math-conceal transport that sends PNG bytes directly.")
   end

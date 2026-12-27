@@ -1,3 +1,4 @@
+local markdown = require("codex_native.markdown")
 local M = {}
 local ts = vim.treesitter
 
@@ -52,9 +53,25 @@ function M.resolve(cwd, src)
   end
 end
 
+local function place(view, path, row, col, stop, end_col)
+  local snacks = require("snacks")
+  if snacks.image.supports(path) then
+    local placement = snacks.image.placement.new(view.buf, path, {
+      type = "image",
+      inline = true,
+      conceal = false,
+      auto_resize = true,
+      max_height = 24,
+      max_width = 100,
+      pos = { row + 1, col },
+      range = { row + 1, col, stop + 1, end_col },
+    })
+    table.insert(view.images, placement)
+  end
+end
+
 local query
 local function images(view, first, last)
-  local snacks = require("snacks")
   local parser = ts.get_parser(view.buf, "markdown")
   query = query or ts.query.parse("markdown_inline", "(image (link_destination) @src) @image")
   parser:parse({ first, last })
@@ -70,18 +87,8 @@ local function images(view, first, last)
       local row, col, stop, end_col = nodes.image:range()
       if row >= first and stop < last then
         local path = M.resolve(view.cwd, ts.get_node_text(nodes.src, view.buf))
-        if path and snacks.image.supports(path) then
-          local placement = snacks.image.placement.new(view.buf, path, {
-            type = "image",
-            inline = true,
-            conceal = false,
-            auto_resize = true,
-            max_height = 24,
-            max_width = 100,
-            pos = { row + 1, col },
-            range = { row + 1, col, stop + 1, end_col },
-          })
-          table.insert(view.images, placement)
+        if path then
+          place(view, path, row, col, stop, end_col)
         end
       end
     end
@@ -89,6 +96,10 @@ local function images(view, first, last)
 end
 
 function M.images(view, first, last, text)
+  local decorated, reason = pcall(markdown.decorate, view, first, last, text, place)
+  if not decorated then
+    vim.notify("Codex Markdown: " .. tostring(reason), vim.log.levels.WARN)
+  end
   if not view.opts.images or not text:find("![", 1, true) then
     return
   end
@@ -110,6 +121,7 @@ function M.clear_images(view)
     image:close()
   end
   view.images = {}
+  markdown.clear(view)
 end
 
 return M

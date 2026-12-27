@@ -52,7 +52,7 @@ function M.link(s, allow_url)
   local dest = in_link(line, col)
   if not dest then
     local key
-    for start, x, finish in line:gmatch("()%[(%^[^%]]+)%]()") do
+    for start, x, finish in line:gmatch("()%[([^%]]+)%]()") do
       if col >= start and col < finish then
         key = x
       end
