@@ -1,6 +1,7 @@
 # codex-math.nvim
 
-Ask Codex questions from the current Neovim working directory and read its
+Select a passage, discuss it with Codex, and accept a proposed revision directly
+in your manuscript. Start a conversation in the current directory and read its
 replies in a searchable, listed Markdown chat buffer. Move the conversation
 between a split, a float, and your editing window without starting over.
 
@@ -60,7 +61,48 @@ existing direct-transfer override at
 This repository does not replace that module. If terminal detection times out
 over SSH in Ghostty, try `SNACKS_GHOSTTY=1 nvim`.
 
-## Use
+## Discuss or revise a manuscript
+
+1. In a Markdown, Typst, LaTeX or other text buffer, use **v** for a phrase
+   or **V** for whole lines. A selection can span paragraphs.
+2. Press **Space a q** to discuss it, or **Space a r** to request a revision
+   immediately. Replace Space with your leader if customized. The equivalent
+   commands in Visual mode are `:CodexAsk` and `:CodexRevise`. Keep the
+   automatic `'<,'>` range when typing the command.
+3. The chat quotes the passage and labels it with the file name and
+   original line numbers. Write your request and press **Ctrl-S** or
+   **Esc** then **Enter**. The composer title shows whether you're asking
+   or revising.
+4. In the chat, press **i** for a follow-up question or **r** for a revision.
+   The passage stays attached so you can discuss an interpretation before
+   changing the wording.
+
+For example, first ask “Do these data support diffusion, or only a transient
+power law?” Then press **r** and ask “Qualify the claim in the final sentence.
+Keep the measured exponent, equation labels and citations intact.”
+
+| In the chat | Effect |
+| --- | --- |
+| **a** or `:CodexApply` | Replace the highlighted passage with the proposed wording and detach it |
+| **x** or `:CodexDismiss` | Reject a pending proposal, keeping the passage for discussion. With no proposal, detach it |
+| **r** or `:CodexRevise` | Request a new version. Sending a new revision request supersedes the previous proposal |
+
+**Review before applying.** Only a successful structured response can become a
+proposal. Check the meaning, math and source syntax yourself. Accepting makes
+one undoable edit in the original buffer. Press **u** there to undo, or
+`:write` to save. Changes elsewhere can move the selection. If the selected
+text itself changes or its buffer closes, the plugin refuses to overwrite it.
+Dismiss the proposal and reselect the text. Rectangular selections are unsupported.
+
+The plugin reads the current buffer, including unsaved text, without yanking.
+Submitting a passage prompt sends its text, file name, original line numbers,
+filetype and your request. Follow-ups include the attached passage again.
+These turns request a read-only sandbox and decline command and file-change
+approval requests. Normal chat resumes the thread's original policy after
+detaching. Detaching stops including the passage in new prompts. Previous
+messages remain in the thread. Use `:CodexReset` for a fresh conversation.
+
+## General chat
 
 | Command | Action |
 | --- | --- |
@@ -125,7 +167,7 @@ specs[1].opts = {
 return specs
 ```
 
-By default Codex chooses the model, sandbox and approval policy from its
+For general chat, Codex chooses the model, sandbox and approval policy from its
 configuration. Actions already allowed by that policy may run without a
 prompt. When the server asks for command or file-change approval, the plugin
 offers a one-time decision with **Decline** preselected. It declines requests
@@ -145,4 +187,5 @@ and Neovim. It does not require a model account or graphics terminal.
 
 ```sh
 nvim --headless -u NONE -i NONE -l tests/run.lua
+nvim --headless -u NONE -i NONE -l tests/passage.lua
 ```

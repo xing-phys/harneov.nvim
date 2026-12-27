@@ -29,6 +29,15 @@ end
 function View:status(value)
   self.state = value
   local text = value .. "   ·   i ask   G latest   q hide"
+  if self.passage then
+    text = (
+      self.passage.proposal and "a apply  x reject  r refine  i ask" or "i ask  r revise  x detach"
+    )
+      .. "   ·   "
+      .. value
+      .. "   ·   "
+      .. self.passage.label
+  end
   self.footer = api.nvim_buf_set_extmark(self.buf, ns, api.nvim_buf_line_count(self.buf) - 1, 0, {
     id = self.footer,
     virt_text = { { text, "Comment" } },
@@ -41,6 +50,7 @@ local colors = { You = "Identifier", Codex = "Title", Error = "DiagnosticError",
 function View:message(label, text)
   self:finish()
   local start = api.nvim_buf_line_count(self.buf) - 1
+  label = label:gsub("%c", " ")
   local content = { "", label, "" }
   vim.list_extend(content, lines(text))
   self:replace(start, start, content)

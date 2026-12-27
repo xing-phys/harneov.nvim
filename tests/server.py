@@ -7,6 +7,7 @@ import time
 thread = "thread-" + str(os.getpid())
 turn = 0
 initialized = False
+passage_policy = False
 
 
 def emit(**message):
@@ -58,7 +59,8 @@ for line in sys.stdin:
         initialized = True
     elif method == "thread/start":
         assert initialized and os.path.samefile(os.getcwd(), p["cwd"])
-        emit(id=msg["id"], result={"thread": {"id": thread}})
+        emit(id=msg["id"], result={"thread": {"id": thread}, "approvalPolicy": "on-request",
+                                    "sandbox": {"type": "workspaceWrite", "writableRoots": []}})
     elif method == "turn/start":
         assert p["threadId"] == thread
         prompt = p["input"][0]["text"]
@@ -67,6 +69,32 @@ for line in sys.stdin:
             emit(id=msg["id"], error={"code": -32602, "message": "Test rejection"})
             continue
         emit(id=msg["id"], result={"turn": {"id": str(turn), "status": "inProgress"}})
+        if prompt.startswith("Act as a scientific manuscript editor."):
+            assert p["sandboxPolicy"] == {"type": "readOnly", "networkAccess": False}
+            assert p["approvalPolicy"] == "never"
+            passage_policy = True
+            quote = json.loads(prompt.split("Selected manuscript (JSON): ")[1].split("\n")[0])
+            instruction = prompt.split("Author's request:\n")[1]
+            if not p.get("outputSchema"):
+                answer("Discussing " + quote["filetype"] + ": " + quote["text"])
+                continue
+            assert p["outputSchema"]["required"] == ["replacement"]
+            event("item/agentMessage/delta", turnId=str(turn), itemId="a"+str(turn), delta='{"replacement":')
+            if instruction == "wait":
+                continue
+            if instruction == "invalid":
+                answer("This is not a replacement.")
+                continue
+            time.sleep(0.12)
+            replacement = quote["text"].replace("very important", "essential")
+            if instruction.startswith("use "):
+                replacement = instruction[4:]
+            answer(json.dumps({"replacement": replacement}))
+            continue
+        if passage_policy:
+            assert p["sandboxPolicy"]["type"] == "workspaceWrite"
+            assert p["approvalPolicy"] == "on-request" and "outputSchema" not in p
+            passage_policy = False
         if prompt == "wait":
             continue
         if prompt == "approval":

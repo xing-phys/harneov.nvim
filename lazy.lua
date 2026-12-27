@@ -5,7 +5,11 @@ return {
     dir = dir,
     name = "codex-math.nvim",
     main = "codex_math",
-    cmd = { "Codex", "CodexAsk", "CodexStop", "CodexReset" },
+    cmd = { "Codex", "CodexAsk", "CodexRevise", "CodexApply", "CodexDismiss", "CodexStop", "CodexReset" },
+    keys = {
+      { "<leader>aq", ":CodexAsk<CR>", mode = "x", desc = "Ask Codex about selection" },
+      { "<leader>ar", ":CodexRevise<CR>", mode = "x", desc = "Revise selection with Codex" },
+    },
     opts = { layout = "vsplit" },
     dependencies = { "math-conceal.nvim", "snacks.nvim" },
   },

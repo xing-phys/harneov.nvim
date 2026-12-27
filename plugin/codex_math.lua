@@ -18,9 +18,28 @@ end, {
   end,
   desc = "Open the Codex conversation",
 })
-command("CodexAsk", function(args)
-  require("codex_math").ask(args.args)
-end, { nargs = "*", desc = "Compose or send a Codex prompt" })
+local function ask(revise)
+  return function(args)
+    local first = args.range > 0 and args.line1 or nil
+    require("codex_math").ask(args.args, revise, first, args.line2)
+  end
+end
+command(
+  "CodexAsk",
+  ask(false),
+  { nargs = "*", range = true, desc = "Ask Codex about an optional selection" }
+)
+command(
+  "CodexRevise",
+  ask(true),
+  { nargs = "*", range = true, desc = "Propose a revision to selected text" }
+)
+command("CodexApply", function()
+  require("codex_math").apply()
+end, { desc = "Apply the proposed revision" })
+command("CodexDismiss", function()
+  require("codex_math").dismiss()
+end, { desc = "Discard revision or detach passage" })
 command("CodexStop", function()
   require("codex_math").stop()
 end, { desc = "Interrupt the Codex turn" })

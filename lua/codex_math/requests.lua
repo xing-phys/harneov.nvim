@@ -61,6 +61,9 @@ function M.handle(session, method, params, reply)
     return reply(nil, { code = -32601, message = "Unsupported Codex request: " .. method })
   end
 
+  if session.view.passage then
+    return reply({ decision = "decline" })
+  end
   local item = session.items[params.itemId] or {}
   local detail = command and (params.command or item.command) or nil
   if not command and item.changes and #item.changes > 0 then

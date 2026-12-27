@@ -3,6 +3,7 @@ local window = require("codex_math.window")
 local render = require("codex_math.render")
 local View = require("codex_math.view")
 local Session = require("codex_math.session")
+local Passage = require("codex_math.passage")
 
 local M = {}
 local defaults = { cmd = { "codex", "app-server" }, layout = "vsplit", math = true, images = true }
@@ -23,6 +24,9 @@ local function dispose(session)
   sessions[session.cwd] = nil
   session.client:close()
   view.current = nil
+  if view.passage then
+    view.passage:clear()
+  end
   render.detach(view)
   if view.draft and api.nvim_buf_is_valid(view.draft) then
     vim.schedule(function()
@@ -60,6 +64,11 @@ local function open(root, layout)
   end
   map("i", compose, "Ask Codex")
   map("<CR>", compose, "Ask Codex")
+  map("r", function()
+    M.ask(nil, true)
+  end, "Request a passage revision")
+  map("a", M.apply, "Accept proposed revision")
+  map("x", M.dismiss, "Discard revision or detach passage")
   map("<C-c>", function()
     session:interrupt()
   end, "Stop Codex turn")
@@ -76,12 +85,93 @@ function M.open(layout)
   return open(cwd(), layout)
 end
 
-function M.ask(prompt)
-  local session = M.open()
-  if prompt and prompt:find("%S") then
-    return session:send(prompt)
+local function warn(message)
+  vim.notify(message, vim.log.levels.WARN)
+end
+
+local function detach(view)
+  view.passage:clear()
+  view.passage = nil
+  view.draft_revise = false
+  view:status(view.state)
+end
+
+function M.ask(prompt, revise, first, last)
+  local root = cwd()
+  local session = sessions[root]
+  local view = session and session.view
+  if first then
+    if session and session.busy then
+      return warn("Wait for the current reply or use :CodexStop.")
+    end
+    if view and view.passage and view.passage.proposal then
+      return warn("Apply or discard the pending revision before selecting another passage.")
+    end
+    local passage = Passage.capture(first, last)
+    if not passage then
+      return
+    end
+    session = open(root)
+    view = session.view
+    if view.passage then
+      detach(view)
+    end
+    view.passage = passage
+    view.draft_revise = revise or false
+    view:message("Selection · " .. passage.label, passage.text)
+    view:status(view.state)
+    api.nvim_win_set_cursor(view.win, { api.nvim_buf_line_count(view.buf), 0 })
+  elseif revise and not (view and view.passage) then
+    return warn("Select a passage first with v or V and :CodexRevise.")
+  else
+    session = open(root)
   end
-  window.compose(session)
+  if prompt and prompt:find("%S") then
+    return session:send(prompt, revise)
+  end
+  window.compose(session, revise)
+end
+
+function M.apply()
+  local session = sessions[cwd()]
+  local view = session and session.view
+  local passage = view and view.passage
+  if not passage or not passage.proposal then
+    return warn("No pending revision.")
+  end
+  if session.busy then
+    return warn("Wait for the current reply or use :CodexStop.")
+  end
+  if passage:apply() then
+    detach(view)
+    view:message("Applied", "Updated " .. passage.label .. " in the buffer. Use u there to undo.")
+    if view.layout == "float" or view.layout == "buffer" then
+      window.hide(view)
+    end
+    local win = vim.fn.bufwinid(passage.buf)
+    if win ~= -1 then
+      api.nvim_set_current_win(win)
+    end
+  end
+end
+
+function M.dismiss()
+  local session = sessions[cwd()]
+  local view = session and session.view
+  if not view or not view.passage then
+    return warn("No passage attached.")
+  end
+  if session.busy then
+    return warn("Wait for the current reply or use :CodexStop.")
+  end
+  if view.passage.proposal then
+    view.passage.proposal = nil
+    view:message("Discarded", "The original passage is still attached.")
+    view:status(view.state)
+  else
+    detach(view)
+    view:message("Detached", "Future prompts will no longer include the passage.")
+  end
 end
 
 function M.stop()

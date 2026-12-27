@@ -14,10 +14,10 @@ local function geometry(input)
   }
 end
 
-local function float(buf, input)
+local function float(buf, input, title)
   local config = geometry(input)
   config.style, config.border, config.zindex = "minimal", "rounded", input and 65 or 55
-  config.title = input and " Ask Codex " or " Codex "
+  config.title = title or " Codex "
   if input and config.width > 49 then
     config.footer = " Ctrl-S send · Esc normal · q keep draft "
   end
@@ -91,9 +91,18 @@ function M.show(view, layout)
   view.cursor = nil
 end
 
-function M.compose(session)
+function M.compose(session, revise)
   local view = session.view
+  if revise ~= nil then
+    view.draft_revise = revise
+  end
+  view.draft_revise = view.passage and view.draft_revise or false
+  local title = view.draft_revise and " Revise " or " Ask Codex "
+  if view.passage then
+    title = title .. "· " .. view.passage.label .. " "
+  end
   if owns(view.input, view.draft) then
+    api.nvim_win_set_config(view.input, { title = title })
     api.nvim_set_current_win(view.input)
     return
   end
@@ -111,7 +120,8 @@ function M.compose(session)
     end
     local function submit()
       local prompt = table.concat(api.nvim_buf_get_lines(buf, 0, -1, true), "\n")
-      if session:send(prompt) then
+      if session:send(prompt, view.draft_revise) then
+        view.draft_revise = false
         api.nvim_buf_set_lines(buf, 0, -1, true, { "" })
         close()
       end
@@ -120,7 +130,7 @@ function M.compose(session)
     vim.keymap.set("n", "<CR>", submit, { buffer = buf, desc = "Send to Codex" })
     vim.keymap.set("n", "q", close, { buffer = buf, desc = "Keep draft" })
   end
-  view.input = float(view.draft, true)
+  view.input = float(view.draft, true, title)
   vim.wo[view.input].wrap = true
   vim.wo[view.input].linebreak = true
   vim.cmd.startinsert({ bang = true })
