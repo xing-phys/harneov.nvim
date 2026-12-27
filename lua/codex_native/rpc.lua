@@ -91,12 +91,13 @@ function M.start(cmd, cwd, handlers)
     end,
   })
   if not ok or job <= 0 then
-    self:fail("Cannot start " .. cmd[1] .. ". Check :checkhealth codex_math and your PATH.")
+    self:fail("Cannot start " .. cmd[1] .. ". Check :checkhealth codex_native and your PATH.")
     return self
   end
   self.job = job
   self:request("initialize", {
-    clientInfo = { name = "codex_math_nvim", title = "Codex Math for Neovim", version = "0.1.0" },
+    clientInfo = { name = "codex_native_nvim", title = "Codex Native for Neovim", version = "0.2.0" },
+    capabilities = { experimentalApi = true },
   }, function(_, err)
     if err then
       return self:fail(err)

@@ -48,7 +48,18 @@ function M.handle(session, method, params, reply)
     return ask(params.questions, reply)
   end
   if method == "item/permissions/requestApproval" then
-    -- Never silently grant an expanded permission profile.
+    if not session:readonly() and params.permissions and next(params.permissions) then
+      local details = table.concat({
+        "Codex requests additional permissions for this turn",
+        params.cwd or session.cwd,
+        params.reason or "",
+        vim.inspect(params.permissions),
+      }, "\n")
+      local ok, choice = pcall(vim.fn.confirm, details, "&Decline\n&Allow this turn", 1)
+      if ok and choice == 2 then
+        return reply({ permissions = params.permissions, scope = "turn" })
+      end
+    end
     reply({ permissions = vim.empty_dict(), scope = "turn" })
     vim.notify(
       "Codex requested extra permissions. No additional permissions granted.",
@@ -56,18 +67,25 @@ function M.handle(session, method, params, reply)
     )
     return
   end
+  if method == "mcpServer/elicitation/request" then
+    return reply({ action = "decline" })
+  end
   local command = method == "item/commandExecution/requestApproval"
   if not command and method ~= "item/fileChange/requestApproval" then
     return reply(nil, { code = -32601, message = "Unsupported Codex request: " .. method })
   end
 
-  if session.view.passage then
+  if session:readonly() then
     return reply({ decision = "decline" })
   end
   local item = session.items[params.itemId] or {}
   local detail = command and (params.command or item.command) or nil
   if not command and item.changes and #item.changes > 0 then
-    detail = vim.inspect(item.changes)
+    local rows = {}
+    for _, change in ipairs(item.changes) do
+      table.insert(rows, change.path .. "\n" .. change.diff)
+    end
+    detail = table.concat(rows, "\n")
   end
   if not detail then
     return reply({ decision = "decline" })

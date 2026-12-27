@@ -1,28 +1,11 @@
-local history = require("codex_math.history")
+local history = require("codex_native.history")
 local M = {}
 
 local function warn(message)
   vim.notify(message, vim.log.levels.WARN)
 end
 
-local function pick(title, choices, callback)
-  if #choices == 0 then
-    return warn("No options available for " .. title)
-  end
-  local ok, snacks = pcall(require, "snacks")
-  local select_item = ok and snacks.picker.select or vim.ui.select
-  select_item(choices, {
-    prompt = title,
-    format_item = function(choice)
-      return choice.label
-    end,
-    snacks = { layout = { layout = { zindex = 80 } } },
-  }, function(choice)
-    if choice then
-      callback(choice)
-    end
-  end)
-end
+local pick = require("codex_native.ui").pick
 
 local function marked(active, text)
   return (active and "●  " or "   ") .. text
@@ -80,24 +63,72 @@ local function model_picker(session, models, select_effort, valid)
   end)
 end
 
-local function thread_picker(session, threads, valid)
+local function tree(threads)
+  local entries, children, sorted, seen = {}, {}, {}, {}
+  for _, t in ipairs(threads) do
+    entries[t.id] = t
+  end
+  for _, t in ipairs(threads) do
+    local parent = t.forkedFromId
+    if parent and entries[parent] then
+      children[parent] = children[parent] or {}
+      table.insert(children[parent], t)
+    end
+  end
+  local function visit(t, depth)
+    if seen[t.id] then
+      return
+    end
+    seen[t.id] = true
+    t.depth = depth
+    table.insert(sorted, t)
+    for _, child in ipairs(children[t.id] or {}) do
+      visit(child, depth + 1)
+    end
+  end
+  for _, t in ipairs(threads) do
+    if not entries[t.forkedFromId] then
+      visit(t, 0)
+    end
+  end
+  for _, t in ipairs(threads) do
+    visit(t, 0)
+  end
+  return sorted
+end
+
+local function thread_picker(session, threads, valid, branches)
+  if branches then
+    threads = tree(threads)
+  end
   local choices = {}
   for _, thread in ipairs(threads) do
     if thread.cwd == session.cwd and not thread.ephemeral then
       local date = os.date("%Y-%m-%d %H:%M", thread.updatedAt or thread.createdAt or 0)
       local source = thread.source == "cli" and "CLI" or "Codex"
-      local text = ("%s  %s  %s  %s"):format(date, source, thread.id:sub(-6), history.title(thread))
+      local indent = string.rep("  ", thread.depth or 0) .. (thread.forkedFromId and "↳ " or "")
+      local text = ("%s%s  %s  %s  %s"):format(
+        indent,
+        date,
+        source,
+        thread.id:sub(-6),
+        history.title(thread)
+      )
       table.insert(choices, { label = marked(thread.id == session.thread, text), thread = thread })
     end
   end
   if #choices == 0 then
     return warn("No saved Codex sessions in " .. session.cwd)
   end
-  pick("Codex sessions · " .. vim.fs.basename(session.cwd), choices, function(choice)
-    if valid() and choice.thread.id ~= session.thread then
-      session:switch(choice.thread)
+  pick(
+    (branches and "Codex branches · " or "Codex sessions · ") .. vim.fs.basename(session.cwd),
+    choices,
+    function(choice)
+      if valid() and choice.thread.id ~= session.thread then
+        session:switch(choice.thread)
+      end
     end
-  end)
+  )
 end
 
 function M.open(session, action)
@@ -126,7 +157,7 @@ function M.open(session, action)
       and not session.busy
       and not session.switching
   end
-  local threads = action == "sessions"
+  local threads = action == "sessions" or action == "branches"
   local params = { limit = 100 }
   if threads then
     params.cwd = session.cwd
@@ -149,7 +180,7 @@ function M.open(session, action)
         return page(result.nextCursor)
       end
       if threads then
-        return thread_picker(session, rows, valid)
+        return thread_picker(session, rows, valid, action == "branches")
       end
       model_picker(session, rows, action == "effort", valid)
     end)

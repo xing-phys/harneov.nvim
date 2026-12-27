@@ -95,7 +95,7 @@ function M.show(view, layout)
 end
 
 function M.compose(session, revise)
-  if session.switching then
+  if session.switching or session.cli then
     return vim.notify("Wait for the conversation to load.", vim.log.levels.WARN)
   end
   local view = session.view
@@ -126,17 +126,26 @@ function M.compose(session, revise)
     end
     local function submit()
       local prompt = table.concat(api.nvim_buf_get_lines(buf, 0, -1, true), "\n")
-      if session:send(prompt, view.draft_revise) then
+      return require("codex_native.commands").submit(session, prompt, view.draft_revise, function()
         view.draft_revise = false
         api.nvim_buf_set_lines(buf, 0, -1, true, { "" })
         close()
-      end
+      end)
+    end
+    for key, action in pairs({ ["<C-f>"] = "attach", ["<C-p>"] = "menu", ["<C-b>"] = "buffers" }) do
+      vim.keymap.set({ "i", "n" }, key, function()
+        if action == "menu" then
+          close()
+        end
+        require("codex_native.commands").run(session, action)
+      end, { buffer = buf, desc = "Codex " .. action })
     end
     vim.keymap.set({ "i", "n" }, "<C-s>", submit, { buffer = buf, desc = "Send to Codex" })
     vim.keymap.set("n", "<CR>", submit, { buffer = buf, desc = "Send to Codex" })
     vim.keymap.set("n", "q", close, { buffer = buf, desc = "Keep draft" })
   end
   view.input = float(view.draft, true, title)
+  require("codex_native.context").update(session)
   vim.wo[view.input].wrap = true
   vim.wo[view.input].linebreak = true
   vim.cmd.startinsert({ bang = true })

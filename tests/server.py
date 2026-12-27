@@ -1,4 +1,5 @@
 """Small offline app-server double for Neovim integration tests."""
+import copy
 import json
 import os
 import sys
@@ -105,6 +106,45 @@ for line in sys.stdin:
         saved[thread]["source"] = "vscode"
         passage_policy = False
         emit(id=msg["id"], result=opened(saved[thread]))
+    elif method == "thread/fork":
+        assert p["threadId"] == thread
+        old = thread
+        thread = "fork-%d" % len(saved)
+        saved[thread] = copy.deepcopy(saved[old])
+        saved[thread].update(id=thread, forkedFromId=old, name="Fork of " + saved[old]["name"])
+        if p.get("lastTurnId") == "t1":
+            saved[thread]["items"] = saved[thread]["items"][:2]
+        emit(id=msg["id"], result=opened(saved[thread]))
+    elif method == "thread/name/set":
+        saved[thread]["name"] = p["name"]
+        emit(id=msg["id"], result={})
+    elif method == "thread/turns/list":
+        emit(id=msg["id"], result={"data": [dict(id="t1", status="completed",
+                                                   items=saved[thread]["items"][:2])]})
+    elif method == "thread/compact/start":
+        turn += 1
+        emit(id=msg["id"], result={})
+        event("turn/started", turn={"id": str(turn)})
+        event("thread/compacted", turnId=str(turn))
+        done("completed")
+    elif method == "turn/steer":
+        assert p["expectedTurnId"] == str(turn)
+        emit(id=msg["id"], result={"turnId": str(turn)})
+        answer("Steered: " + p["input"][0]["text"])
+    elif method == "review/start":
+        turn += 1
+        emit(id=msg["id"], result={"turn": {"id": str(turn)}, "reviewThreadId": thread})
+        event("item/completed", turnId=str(turn),
+              item=dict(id="rev", type="exitedReviewMode", review="Check units."))
+        answer("Check units.")
+    elif method == "skills/list":
+        emit(id=msg["id"], result={"data": [{"cwd": os.getcwd(), "skills": [
+            dict(name="paper", description="Paper notes", path="/fixture/SKILL.md", enabled=True)]}]})
+    elif method == "mcpServerStatus/list":
+        emit(id=msg["id"], result={"data": [dict(name="catalog", authStatus="notLoggedIn",
+                                                 tools={"lookup": {"description": "Look up a DOI"}})]})
+    elif method == "account/rateLimits/read":
+        emit(id=msg["id"], result=dict(rateLimits={"primary": {"usedPercent": 25}}))
     elif method == "model/list":
         if p.get("cursor") == "more":
             emit(id=msg["id"], result={"data": [model("demo-beta", ["low", "medium"])]})
@@ -150,6 +190,44 @@ for line in sys.stdin:
         info["model"] = p.get("model", info["model"])
         info["reasoningEffort"] = p.get("effort", info["reasoningEffort"])
         turn += 1
+        if prompt.startswith("verify attachments"):
+            texts=[part["text"] for part in p["input"] if part["type"]=="text"]
+            assert any("unsaved fixture" in t for t in texts)
+            assert any("selected words" in t for t in texts)
+            assert any("compiler warning" in t for t in texts)
+            assert any("qf message" in t for t in texts)
+            assert any("paper contents" in t for t in texts)
+            assert not any("must stay local" in t for t in texts)
+            assert any(part["type"]=="localImage" and part["path"].endswith("plot.png") for part in p["input"])
+            assert any(part["type"]=="skill" and part["name"]=="paper" for part in p["input"])
+        if prompt in ("plan request","execute"):
+            assert p["collaborationMode"]["mode"] == ("plan" if prompt=="plan request" else "default")
+            if prompt=="plan request":
+                assert p["sandboxPolicy"]["type"] == "readOnly"
+            else:
+                assert p["sandboxPolicy"]["type"] == "workspaceWrite"
+        if prompt == "show tools":
+            emit(id=msg["id"], result={"turn": {"id": str(turn)}})
+            event("turn/plan/updated",turnId=str(turn),plan=[{"step":"Derive", "status":"completed"}])
+            diff="--- a/main.jl\n+++ b/main.jl\n@@ -1 +1 @@\n-x=1\n+x=2"
+            event("turn/diff/updated",turnId=str(turn),diff=diff)
+            items = [
+                dict(id="cmd",type="commandExecution",command="julia test.jl",aggregatedOutput="all passed",exitCode=0),
+                dict(id="file",type="fileChange",changes=[dict(path="main.jl",kind={"type":"update"},diff=diff)]),
+                dict(id="mcp",type="mcpToolCall",server="catalog",tool="lookup",result={"title":"A"}),
+                dict(id="summary",type="reasoning",summary=["Checking units"],content=["internal fixture"]),
+                dict(id="agents",type="collabAgentToolCall",tool="spawnAgent",receiverThreadIds=["child"],
+                     agentsStates={"child":dict(status="completed",message="Checked units")}),
+            ]
+            for item in items:
+                event("item/started",turnId=str(turn),item=dict(item,status="inProgress"))
+                if item["id"]=="cmd":
+                    event("item/commandExecution/outputDelta",turnId=str(turn),itemId="cmd",delta="running")
+                item["status"]="completed"
+                event("item/completed",turnId=str(turn),item=item)
+                info["items"].append(item)
+            answer("Finished tools.")
+            continue
         if prompt == "settings":
             emit(id=msg["id"], result={"turn": {"id": str(turn)}})
             answer(p["model"] + " / " + p["effort"])

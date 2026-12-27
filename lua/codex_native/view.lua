@@ -1,5 +1,5 @@
 local api = vim.api
-local render = require("codex_math.render")
+local render = require("codex_native.render")
 local ns = api.nvim_create_namespace("codex_math")
 local View = {}
 View.__index = View
@@ -28,8 +28,14 @@ end
 
 -- Use a buffer-local window bar so the model stays visible while scrolling.
 -- Escape statusline directives in model names supplied by the server.
-function View:bar(model, effort, remaining, id)
+function View:bar(model, effort, remaining, id, mode, policy)
   local info = { model or "Default model", effort or "auto" }
+  if mode == "plan" then
+    table.insert(info, 1, "PLAN")
+  end
+  if policy then
+    table.insert(info, policy == "read" and "read-only" or "ask")
+  end
   if remaining then
     table.insert(info, ("~%d%% context left"):format(remaining))
   end
@@ -56,9 +62,13 @@ function View:status(value)
       .. "   ·   "
       .. self.passage.label
   end
+  local extra = {}
+  if self.attachments and #self.attachments > 0 then
+    table.insert(extra, { { "+ " .. table.concat(self.attachments, " · "), "Special" } })
+  end
   self.footer = api.nvim_buf_set_extmark(self.buf, ns, api.nvim_buf_line_count(self.buf) - 1, 0, {
     id = self.footer,
-    virt_lines = {
+    virt_lines = vim.list_extend(extra, {
       {
         { "m ", "Identifier" },
         { "model  ", "Comment" },
@@ -67,9 +77,11 @@ function View:status(value)
         { "s ", "Identifier" },
         { "sessions  ", "Comment" },
         { "n ", "Identifier" },
-        { "new", "Comment" },
+        { "new  ", "Comment" },
+        { "? ", "Identifier" },
+        { "menu", "Comment" },
       },
-    },
+    }),
     virt_lines_above = true,
     virt_text = { { text, "Comment" } },
     virt_text_pos = "overlay",
@@ -97,15 +109,21 @@ function View:restore(messages)
   local content = { header(self.cwd) }
   local marks = {}
   for _, message in ipairs(messages) do
-    local label = message.label:gsub("%c", " ")
-    table.insert(marks, { #content + 1, label })
-    vim.list_extend(content, { "", label, "" })
-    vim.list_extend(content, lines(message.text))
+    if message.tool then
+      table.insert(content, "")
+      message.row = #content
+    else
+      local label = message.label:gsub("%c", " ")
+      table.insert(marks, { #content + 1, label })
+      vim.list_extend(content, { "", label, "" })
+      vim.list_extend(content, lines(message.text))
+    end
   end
   table.insert(content, "")
   self.cursor, self.footer, self.current = nil, nil, nil
   render.clear_images(self)
   api.nvim_buf_clear_namespace(self.buf, ns, 0, -1)
+  api.nvim_buf_clear_namespace(self.buf, api.nvim_create_namespace("codex_native.tool"), 0, -1)
   self:replace(0, -1, content)
   api.nvim_buf_set_extmark(self.buf, ns, 0, 0, { end_col = 5, hl_group = "Title" })
   for _, mark in ipairs(marks) do

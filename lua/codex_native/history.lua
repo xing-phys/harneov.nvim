@@ -1,5 +1,6 @@
 -- Rebuild a transcript from Codex history. Only display data is recovered:
 -- an old proposed edit must never become an actionable buffer selection.
+local activity = require("codex_native.activity")
 local M = {}
 
 function M.title(thread)
@@ -39,7 +40,17 @@ local function transcript()
       local parts = {}
       for _, part in ipairs(item.content or {}) do
         if part.type == "text" then
-          table.insert(parts, part.text)
+          local quote = part.text:match("^%s*%[Neovim context%] (.+)$")
+          if quote then
+            local ok, ctx = pcall(vim.json.decode, quote)
+            if ok and type(ctx) == "table" and type(ctx.source) == "string" then
+              add("Context", ctx.source)
+            end
+          else
+            table.insert(parts, part.text)
+          end
+        elseif part.type == "skill" then
+          add("Skill", part.name)
         elseif part.type == "localImage" or part.type == "image" then
           table.insert(parts, "[Image attachment]")
         end
@@ -58,9 +69,16 @@ local function transcript()
           return add("Suggested wording · history", obj.replacement)
         end
       end
-      add("Codex", item.text)
+      local last = messages[#messages]
+      if not (last and last.label == "Review" and last.text == item.text) then
+        add("Codex", item.text)
+      end
     elseif item.type == "imageGeneration" and item.savedPath then
       add("Image", "![Generated image](<" .. item.savedPath .. ">)")
+    elseif item.type == "exitedReviewMode" then
+      add("Review", item.review)
+    elseif activity.record(item) then
+      table.insert(messages, { tool = item })
     end
   end
   return messages, consume

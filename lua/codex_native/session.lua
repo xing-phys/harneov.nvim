@@ -1,25 +1,34 @@
-local rpc = require("codex_math.rpc")
-local requests = require("codex_math.requests")
-local Passage = require("codex_math.passage")
-local history = require("codex_math.history")
+local rpc = require("codex_native.rpc")
+local requests = require("codex_native.requests")
+local Passage = require("codex_native.passage")
+local history = require("codex_native.history")
+local activity = require("codex_native.activity")
+local context = require("codex_native.context")
+local ui = require("codex_native.ui")
 local Session = {}
 Session.__index = Session
 
 function Session:failed(message)
   self.busy, self.turn, self.queued, self.switching = false, nil, nil, false
-  self.revising, self.replacement = nil, nil
+  self.revising, self.replacement, self.operation, self.items = nil, nil, nil, {}
   self.view:finish()
+  activity.finish(self)
   self.view:message("Error", message)
   self.view:status(self.client and not self.client.closed and "Ready" or "Disconnected")
 end
 
 function Session:update_bar()
-  self.view:bar(self.model, self.effort, self.remaining, self.thread)
+  self.view:bar(self.model, self.effort, self.remaining, self.thread, self.mode, self.policy)
 end
 
 function Session:adopt(result)
   local t = result.thread
   self.thread = t.id
+  self.history_mode = t.historyMode
+  self.mode = result.collaborationMode and result.collaborationMode.mode
+  self.parent = t.forkedFromId
+  self.name = t.name
+  self.policy, self.usage, self.operation, self.turn_start = nil, nil, nil, nil
   self.model = result.model or t.model or self.opts.model
   self.effort = self.opts.effort or result.reasoningEffort or t.reasoningEffort
   self.override_model, self.override_effort = false, self.opts.effort ~= nil
@@ -39,9 +48,9 @@ function Session:thread_params()
   }
 end
 
-function Session:switch(target)
+function Session:can_switch()
   local view = self.view
-  if self.busy or self.switching or self.client.closed then
+  if self.busy or self.switching or self.client.closed or self.cli then
     return
   end
   if view.passage then
@@ -59,6 +68,18 @@ function Session:switch(target)
       )
     end
   end
+  if #self.attachments > 0 then
+    ui.warn("Send or clear attachments with /context first.")
+    return false
+  end
+  return true
+end
+
+function Session:switch(target, fork)
+  if not self:can_switch() then
+    return
+  end
+  local view = self.view
   if target and target.status and target.status.type == "active" then
     return vim.notify("That session is still running.", vim.log.levels.WARN)
   end
@@ -66,6 +87,9 @@ function Session:switch(target)
   if target then
     params.threadId = target.id
     params.excludeTurns = target.historyMode == "paginated"
+    if type(fork) == "string" then
+      params.lastTurnId = fork
+    end
   end
   self.switching, self.picker = true, nil
   view:status(target and "Loading history…" or "Starting session…")
@@ -78,12 +102,13 @@ function Session:switch(target)
     vim.notify("Cannot switch Codex sessions: " .. err, vim.log.levels.ERROR)
   end
   -- Keep the current transcript and thread until the entire replacement is ready.
-  self.client:request(target and "thread/resume" or "thread/start", params, function(result, err)
+  local method = fork and "thread/fork" or target and "thread/resume" or "thread/start"
+  self.client:request(method, params, function(result, err)
     local t = result and result.thread
     if err or not (t and t.id) then
       return failed(err or "Missing thread ID")
     end
-    if (target and t.id ~= target.id) or (t.cwd and t.cwd ~= self.cwd) then
+    if (target and not fork and t.id ~= target.id) or (t.cwd and t.cwd ~= self.cwd) then
       if t.id ~= self.thread then
         unsubscribe(t.id)
       end
@@ -91,7 +116,9 @@ function Session:switch(target)
     end
     local function install(messages, history_err)
       if history_err then
-        unsubscribe(t.id)
+        if t.id ~= self.thread then
+          unsubscribe(t.id)
+        end
         return failed(history_err)
       end
       local old = self.thread
@@ -99,7 +126,10 @@ function Session:switch(target)
         vim.api.nvim_buf_delete(view.draft, { force = true })
         view.draft = nil
       end
+      activity.reset(self)
       view:restore(messages)
+      activity.restore(self, messages)
+      self.has_turn = #messages > 0
       self:adopt(result)
       self.switching = false
       if old ~= t.id then
@@ -146,25 +176,40 @@ function Session:start()
 end
 
 function Session:begin()
-  local prompt = self.queued
+  local input = self.queued
   self.queued = nil
+  self:reset_turn()
   self.view:status(self.revising and "Revising…" or "Thinking…")
   local params = {
     threadId = self.thread,
     model = self.override_model and self.model or nil,
     effort = self.override_effort and self.effort or nil,
-    input = { { type = "text", text = prompt, text_elements = {} } },
+    input = input,
   }
-  if self.view.passage then
+  if self.mode then
+    params.collaborationMode = {
+      mode = self.mode,
+      settings = {
+        model = self.model,
+        reasoning_effort = self.effort or vim.NIL,
+        developer_instructions = vim.NIL,
+      },
+    }
+  end
+  local readonly = self:readonly()
+  if readonly then
     params.sandboxPolicy = { type = "readOnly", networkAccess = false }
     params.approvalPolicy = "never"
     if self.revising then
       params.outputSchema = Passage.schema
     end
     self.restore_policy = true
-  elseif self.restore_policy then
+  elseif self.restore_policy or self.policy == "ask" then
     -- Turn policy overrides can carry forward on the thread.
     params = vim.tbl_extend("force", params, self.initial_policy)
+    if self.policy == "ask" then
+      params.approvalPolicy = "untrusted"
+    end
   end
   self.client:request("turn/start", params, function(result, err)
     if err or not (result and result.turn) then
@@ -173,10 +218,9 @@ function Session:begin()
     if not self.busy then
       return
     end
-    if not self.view.passage then
-      self.restore_policy = nil
-    end
+    self.restore_policy = readonly or self.policy == "ask"
     self.turn = result.turn.id
+    self.has_turn = true
     if self.stopping then
       self:interrupt()
     end
@@ -184,7 +228,7 @@ function Session:begin()
 end
 
 function Session:send(text, revise)
-  if self.switching then
+  if self.switching or self.cli then
     return false
   end
   if not text:find("%S") then
@@ -206,6 +250,16 @@ function Session:send(text, revise)
   if passage and not passage:range() then
     return false
   end
+  local input, labels = context.build(self, text, passage and passage:prompt(text, revise) or text)
+  if not input then
+    ui.warn(labels)
+    return false
+  end
+  if labels then
+    self.view:message("Context", labels)
+  end
+  self.attachments = {}
+  self.view.attachments = {}
   -- Never leave the previous suggestion actionable after a failed refinement.
   if revise then
     passage.proposal = nil
@@ -213,7 +267,7 @@ function Session:send(text, revise)
   self.revising, self.replacement = revise, nil
   self.view:message(revise and "Revision request" or "You", text)
   self.picker = nil
-  self.busy, self.queued, self.stopping = true, passage and passage:prompt(text, revise) or text, false
+  self.busy, self.queued, self.stopping = true, input, false
   if self.thread then
     self:begin()
   end
@@ -242,13 +296,79 @@ function Session:interrupt()
   end)
 end
 
-local activity = {
+local activity_labels = {
   commandExecution = "Running a command…",
   fileChange = "Editing files…",
   webSearch = "Searching…",
   mcpToolCall = "Using a tool…",
   imageGeneration = "Generating an image…",
 }
+
+function Session:readonly()
+  return self.view.passage ~= nil or self.policy == "read" or self.mode == "plan"
+end
+
+function Session:reset_turn()
+  self.review, self.last_answer = nil, nil
+  self.turn_start = #self.order + 1
+  self.diff, self.plan, self.explanation, self.items, self.steers = nil, {}, nil, {}, {}
+end
+
+function Session:operation_start(kind, instructions)
+  if self.busy or self.switching or self.cli then
+    return ui.warn("Wait for this turn to finish.")
+  end
+  if self.view.passage or #self.attachments > 0 then
+    return ui.warn("Detach the passage and clear queued context first.")
+  end
+  if self.mode == "plan" and kind == "review" then
+    return ui.warn("Leave plan mode with /default before a review.")
+  end
+  local params, method = { threadId = self.thread }, "thread/compact/start"
+  if kind == "review" then
+    method = "review/start"
+    params.delivery = "inline"
+    params.target = instructions ~= "" and { type = "custom", instructions = instructions }
+      or { type = "uncommittedChanges" }
+  end
+  self:reset_turn()
+  self.operation, self.busy, self.stopping = kind, true, false
+  self.view:status(kind == "review" and "Reviewing…" or "Compacting…")
+  self.client:request(method, params, function(result, err)
+    if self.operation ~= kind then
+      return
+    end
+    if err then
+      return self:failed(err)
+    end
+    if result and result.turn then
+      self.turn = result.turn.id
+      if self.stopping then
+        self:interrupt()
+      end
+    end
+  end)
+end
+
+function Session:steer(text)
+  if not self.turn or self.stopping or self.operation or self.view.passage then
+    return ui.warn("Steering requires an active general chat turn.")
+  end
+  if not text:find("%S") then
+    return ui.warn("Use /steer followed by guidance.")
+  end
+  local turn = self.turn
+  ui.request(self, "turn/steer", {
+    threadId = self.thread,
+    expectedTurnId = turn,
+    input = { { type = "text", text = text, text_elements = {} } },
+  }, function()
+    if self.turn == turn then
+      table.insert(self.steers, text)
+      self.view:status("Guidance received")
+    end
+  end)
+end
 
 function Session:event(method, p)
   if not self.thread or p.threadId ~= self.thread then
@@ -258,8 +378,22 @@ function Session:event(method, p)
   if self.turn and id and id ~= self.turn then
     return
   end
+  if method == "thread/name/updated" then
+    self.name = p.threadName or p.name
+    return
+  end
+  if method == "thread/compacted" then
+    self.remaining, self.usage = nil, nil
+    self:update_bar()
+    if self.operation == "compact" and not self.turn then
+      self.busy, self.operation = false, nil
+      self.view:status("Compacted")
+    end
+    return
+  end
   if method == "thread/tokenUsage/updated" then
     local usage = p.tokenUsage
+    self.usage = usage
     local limit = usage.modelContextWindow
     self.remaining = nil
     if limit and limit > 0 and usage.last and usage.last.totalTokens then
@@ -273,13 +407,19 @@ function Session:event(method, p)
     return
   end
   local view, item = self.view, p.item
-  if method == "item/agentMessage/delta" then
+  activity.event(self, method, p)
+  if method == "turn/started" and self.operation then
+    self.turn = p.turn.id
+    if self.stopping then
+      self:interrupt()
+    end
+  elseif method == "item/agentMessage/delta" or method == "item/plan/delta" then
     if not self.revising then
       view:delta(p.itemId, p.delta)
     end
   elseif method == "item/started" then
-    if activity[item.type] then
-      view:status(activity[item.type])
+    if activity_labels[item.type] then
+      view:status(activity_labels[item.type])
     end
     if item.type == "commandExecution" or item.type == "fileChange" then
       self.items[item.id] = item
@@ -293,7 +433,13 @@ function Session:event(method, p)
         self.replacement = item.text
       end
     elseif item.type == "agentMessage" or item.type == "plan" then
+      self.last_answer = item.text
       view:complete(item.id, item.text)
+    elseif item.type == "exitedReviewMode" and item.review then
+      self.review = item.review
+    elseif item.type == "contextCompaction" then
+      self.remaining, self.usage = nil, nil
+      self:update_bar()
     elseif item.type == "imageGeneration" and item.savedPath then
       view:message("Image", "![Generated image](<" .. item.savedPath .. ">)")
     end
@@ -302,6 +448,15 @@ function Session:event(method, p)
   elseif method == "turn/completed" then
     self.turn, self.busy, self.items = nil, false, {}
     view:finish()
+    activity.finish(self)
+    if self.review and self.review ~= self.last_answer then
+      view:message("Review", self.review)
+    end
+    for _, text in ipairs(self.steers or {}) do
+      view:message("Guidance sent during turn", text)
+    end
+    local operation = self.operation
+    self.operation = nil
     if p.turn.status == "failed" then
       self:failed(p.turn.error and p.turn.error.message or "Turn failed")
     elseif p.turn.status == "interrupted" or self.stopping then
@@ -310,7 +465,7 @@ function Session:event(method, p)
       if self.revising and p.turn.status == "completed" then
         view.passage:preview(view, self.replacement)
       end
-      view:status("Ready")
+      view:status(operation == "compact" and "Compacted" or "Ready")
     end
     self.revising, self.replacement = nil, nil
   end
@@ -318,6 +473,9 @@ end
 
 function Session.new(cwd, opts, view)
   local self = setmetatable({ cwd = cwd, opts = opts, view = view, items = {} }, Session)
+  self.attachments = {}
+  self.view.attachments = {}
+  activity.reset(self)
   self:start()
   return self
 end

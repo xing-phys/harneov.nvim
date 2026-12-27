@@ -10,7 +10,7 @@ command("Codex", function(args)
   if layout and not vim.tbl_contains(layouts, layout) then
     return vim.notify("Choose " .. table.concat(layouts, ", "), vim.log.levels.ERROR)
   end
-  require("codex_math").open(layout)
+  require("codex_native").open(layout)
 end, {
   nargs = "?",
   complete = function()
@@ -21,7 +21,7 @@ end, {
 local function ask(revise)
   return function(args)
     local first = args.range > 0 and args.line1 or nil
-    require("codex_math").ask(args.args, revise, first, args.line2)
+    require("codex_native").ask(args.args, revise, first, args.line2)
   end
 end
 command(
@@ -35,25 +35,26 @@ command(
   { nargs = "*", range = true, desc = "Propose a revision to selected text" }
 )
 command("CodexApply", function()
-  require("codex_math").apply()
+  require("codex_native").apply()
 end, { desc = "Apply the proposed revision" })
 command("CodexDismiss", function()
-  require("codex_math").dismiss()
+  require("codex_native").dismiss()
 end, { desc = "Discard revision or detach passage" })
-command("CodexStop", function()
-  require("codex_math").stop()
-end, { desc = "Interrupt the Codex turn" })
+
 command("CodexReset", function()
-  require("codex_math").reset()
+  require("codex_native").reset()
 end, { desc = "Discard the transcript and start another thread" })
 
-for command_name, action in pairs({
-  CodexModel = "model",
-  CodexEffort = "effort",
-  CodexSessions = "sessions",
-  CodexNew = "new",
-}) do
-  command(command_name, function()
-    require("codex_math").control(action)
-  end, { desc = "Codex " .. action })
+command("CodexAdd", function(args)
+  require("codex_native").selection(args.line1, args.line2)
+end, { range = true, desc = "Attach selected text to the next general chat prompt" })
+
+for name, description in pairs(require("codex_native.catalog")) do
+  command("Codex" .. name, function(args)
+    local native = require("codex_native")
+    if name == "Stop" then
+      return native.stop()
+    end
+    native.control(name:lower(), args.args)
+  end, { nargs = "*", desc = description })
 end
