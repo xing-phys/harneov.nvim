@@ -90,6 +90,11 @@ local function open(root, layout)
     end, "Codex " .. action)
   end
   map("i", compose, "Ask Codex")
+  vim.keymap.set("x", "<CR>", ":CodexAsk<CR>", {
+    buffer = view.buf,
+    silent = true,
+    desc = "Ask Codex about selection",
+  })
   map("<CR>", function()
     local rec = view.tools[api.nvim_win_get_cursor(0)[1]]
     if rec then
@@ -115,11 +120,6 @@ local function open(root, layout)
   map("yc", function()
     editor.yank_code(session)
   end, "Copy fenced code")
-  map("r", function()
-    M.ask(nil, true)
-  end, "Request a passage revision")
-  map("a", M.apply, "Accept proposed revision")
-  map("x", M.dismiss, "Discard revision or detach passage")
   map("<C-c>", function()
     session:interrupt()
   end, "Stop Codex turn")
@@ -147,13 +147,16 @@ function M.control(action, arg)
 end
 
 function M.selection(first, last)
-  local item = Passage.capture(first, last)
+  local root = cwd()
+  local session = sessions[root]
+  local item = Passage.capture(first, last, session and session.view)
   if not item then
     return
   end
-  item:clear()
-  local s = M.open()
-  return context.add(s, { label = item.label, body = item.text })
+  session = open(root)
+  if context.quote(session, item) then
+    return session
+  end
 end
 
 local function warn(message)
@@ -174,27 +177,35 @@ function M.ask(prompt, revise, first, last)
   if session and (session.switching or session.cli) then
     return warn("Wait for the conversation to load.")
   end
-  if first then
+  if first and not revise then
+    session = M.selection(first, last)
+    if not session then
+      return
+    end
+  elseif first then
     if session and session.busy then
       return warn("Wait for the current reply or use :CodexStop.")
     end
     if view and view.passage and view.passage.proposal then
       return warn("Apply or discard the pending revision before selecting another passage.")
     end
+    if vim.bo.buftype ~= "" then
+      return warn("Use :CodexAsk to quote a reply. :CodexRevise needs a file buffer.")
+    end
     local passage = Passage.capture(first, last)
     if not passage then
       return
     end
+    passage:track()
     session = open(root)
     view = session.view
     if view.passage then
       detach(view)
     end
     view.passage = passage
-    view.draft_revise = revise or false
     view:message("Selection · " .. passage.label, passage.text)
     view:status(view.state)
-    api.nvim_win_set_cursor(view.win, { api.nvim_buf_line_count(view.buf), 0 })
+    view:latest()
   elseif revise and not (view and view.passage) then
     return warn("Select a passage first with v or V and :CodexRevise.")
   else

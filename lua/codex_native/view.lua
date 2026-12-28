@@ -8,6 +8,12 @@ local function lines(text)
   return vim.split(text:gsub("\r\n", "\n"), "\n", { plain = true })
 end
 
+function View:latest()
+  if self.win and api.nvim_win_is_valid(self.win) and api.nvim_win_get_buf(self.win) == self.buf then
+    api.nvim_win_set_cursor(self.win, { api.nvim_buf_line_count(self.buf), 0 })
+  end
+end
+
 -- The final empty line carries status in virtual text. Follow output only in
 -- windows that were already at the end, so reading history is uninterrupted.
 function View:replace(first, last, content)
@@ -52,15 +58,13 @@ end
 
 function View:status(value)
   self.state = value
-  local text = value .. "   ·   i ask   G latest   q hide"
+  local text = value .. "  ·  i ask  v Enter quote  G latest  q hide"
   if self.passage then
-    text = (
-      self.passage.proposal and "a apply  x reject  r refine  i ask" or "i ask  r revise  x detach"
-    )
-      .. "   ·   "
-      .. value
+    text = value
       .. "   ·   "
       .. self.passage.label
+      .. (self.passage.proposal and "   ·   :CodexApply" or "")
+      .. "   ·   :CodexDismiss"
   end
   local extra = {}
   if self.attachments and #self.attachments > 0 then
@@ -91,12 +95,32 @@ end
 local colors = { You = "Identifier", Codex = "Title", Error = "DiagnosticError", Image = "Special" }
 
 function View:label(row, label)
+  table.insert(self.headers, { row = row, label = label })
   api.nvim_buf_set_extmark(self.buf, ns, row, 0, {
     end_col = #label,
     hl_group = colors[label] or "Comment",
     priority = 200,
     virt_text = { { "  ────────────", "NonText" } },
   })
+end
+
+-- Use actual message boundaries, including restored replies. Markdown may
+-- itself contain the words "Codex" or "You" on a line of their own.
+function View:quote_source(first, last)
+  for i = #self.headers, 1, -1 do
+    local header = self.headers[i]
+    if header.row <= last then
+      if first >= header.row + 2 then
+        if header.label == "Codex" then
+          return "Codex reply"
+        elseif header.label == "You" then
+          return "Your message"
+        end
+      end
+      break
+    end
+  end
+  return "Codex chat"
 end
 
 local function header(cwd)
@@ -121,6 +145,7 @@ function View:restore(messages)
   end
   table.insert(content, "")
   self.cursor, self.footer, self.current = nil, nil, nil
+  self.headers = {}
   render.clear_images(self)
   api.nvim_buf_clear_namespace(self.buf, ns, 0, -1)
   api.nvim_buf_clear_namespace(self.buf, api.nvim_create_namespace("codex_native.tool"), 0, -1)
@@ -206,7 +231,8 @@ end
 
 function View.new(cwd, opts)
   local buf = api.nvim_create_buf(true, true)
-  local self = setmetatable({ buf = buf, cwd = cwd, opts = opts, images = {}, tools = {} }, View)
+  local self =
+    setmetatable({ buf = buf, cwd = cwd, opts = opts, images = {}, tools = {}, headers = {} }, View)
   api.nvim_buf_set_name(buf, "codex://" .. buf .. "/" .. vim.fs.basename(cwd))
   vim.bo[buf].bufhidden = "hide"
   vim.bo[buf].undolevels = -1

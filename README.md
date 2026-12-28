@@ -1,9 +1,9 @@
 # codex-native.nvim
 
-Run Codex from a Neovim buffer. Attach unsaved work, plan a change,
-inspect commands, compare patches and fork a conversation to explore a
-different approach. Move the chat between splits, a float and your editing
-window without starting over.
+Run Codex from a Neovim buffer. Quote part of a file or an earlier answer,
+ask a follow-up, plan a change, inspect commands, compare patches and fork
+a conversation to explore a different approach. Move the chat between
+splits, a float and your editing window without starting over.
 
 This independent frontend uses the local
 [Codex app server](https://developers.openai.com/codex/app-server/) over stdio
@@ -11,8 +11,8 @@ and shares the CLI's sign-in, project settings and session history. Tested
 with codex-cli 0.180.0 and Neovim 0.13 on Linux.
 
 **Upgrading from codex-math.nvim** · Keep your existing local spec and
-restart Neovim. The old `require("codex_math")` entry point, chat filetype,
-manuscript shortcuts and commands still work.
+restart Neovim. The old `require("codex_math")` entry point, chat filetype
+and commands still work. Visual **Space a q** now opens ordinary chat.
 
 ## Quick start
 
@@ -20,9 +20,9 @@ manuscript shortcuts and commands still work.
 | --- | --- | --- |
 | Open the chat in the current directory | `Space a c` | `:Codex` |
 | Search native actions | `Space a m` or `?` in chat | `:CodexMenu` |
-| Add a selection to general chat | Visual `Space a a` | `:CodexAdd` |
-| Discuss a manuscript passage | Visual `Space a q` | `:CodexAsk` |
-| Propose a replacement | Visual `Space a r` | `:CodexRevise` |
+| Ask with selected text from a file or chat | Visual `Space a q` | `:CodexAsk` |
+| Quote an earlier reply in chat | Visual `Enter` | `:CodexAsk` |
+| Annotate or remove a quote | `Ctrl-G` in the composer | `:CodexContext` |
 
 Press **i** in chat to compose and **Ctrl-S** to send. **Ctrl-P** opens
 the action menu, **Ctrl-F** picks a project file and **Ctrl-B** picks an
@@ -96,8 +96,38 @@ over SSH in Ghostty, try `SNACKS_GHOSTTY=1 nvim`.
 
 Submit a slash command in the composer or use `:CodexAsk /command`.
 Submit `/` or `/help` to browse the menu. Unknown commands stay local.
-Use `//` for a literal leading slash. In a revision request slash commands
-are treated as editing instructions.
+Use `//` for a literal leading slash.
+
+### Ask about selected text
+
+1. Use **v** for a phrase or **V** for whole lines in a file or a Codex
+   conversation. You can select across paragraphs or drag with the mouse
+   when Neovim mouse support is enabled.
+2. Press **Space a q** (or **Enter** in a chat selection). The composer
+   opens with a quote preview above your draft. You can also type
+   `:CodexAsk` in Visual mode, keeping the automatic `'<,'>` range.
+3. Type your request and press **Ctrl-S**. For example, select a conclusion
+   and ask “Do these data support diffusion?” Or select a sentence in an
+   earlier answer and ask “Use this explanation to update the final paragraph
+   of `paper.typ`.”
+
+**Ctrl-G** lets you add a note to an individual quote, edit an existing note,
+or remove an attachment. To collect several quotes, press **Esc** then **q**
+to set the draft aside and select another passage. The composer shows the
+latest quote and a count of other attachments. Use `:CodexAdd` with a range
+to queue text without opening the composer.
+
+Quotes go with the next message only. The plugin sends the exact selected
+text, even if the preview is shortened. File quotes include the path, line
+range, filetype and an unsaved marker when applicable. Chat quotes use the
+underlying Markdown, including LaTeX. Selecting text leaves your registers
+alone. Rectangular selections are unsupported.
+
+Codex receives your request as an ordinary chat message. It can answer, use
+tools or edit files within the current permissions. Plan mode and explicit
+read-only settings still apply. A quote captures the text at selection time.
+Save local edits before asking Codex to change the file on disk. The plugin
+never saves a buffer or reloads a modified buffer when you quote it.
 
 ### Add context to the next prompt
 
@@ -109,7 +139,7 @@ are treated as editing instructions.
 | `/diagnostics` | `:CodexDiagnostics` | Source diagnostics with positions |
 | `/quickfix` | `:CodexQuickfix` | Quickfix entries |
 | `/skills` | `:CodexSkills` | A skill discovered by Codex |
-| `/context` | `:CodexContext` | Inspect or remove attachments |
+| `/context` | `:CodexContext` | Annotate quotes or remove attachments |
 
 Attachments are queued locally until you send the next message. Use
 `@main.tex` or `@"plots/run 1.png"` to include existing files directly
@@ -194,8 +224,8 @@ Open Neovim in the same working directory and run `:CodexSessions`. The
 picker shows non-archived interactive sessions from the current Codex account
 on this host, newest first. Search by title, date, source or short ID. Select
 a session to restore its messages, math and local image previews, then press
-**i** to continue. Earlier manuscript revisions appear as historical text.
-Select the passage again if you want to apply a new revision.
+**i** to continue. You can quote a restored answer with Visual **Enter**.
+Quotes and notes in the transcript stay with their original messages.
 
 Use `:CodexCLI` to release the native subscription and run `codex resume`
 in a terminal tab. Exit the CLI normally to reload the native transcript.
@@ -210,50 +240,21 @@ the same directory and Codex home. Finish in one client before switching
 to the other. Open chats do not live-sync across clients.
 
 Before switching or starting a session, finish or interrupt the current turn,
-send or clear your draft and attachments, then press **x** to dismiss any pending revision
-and detach its passage. If a history request fails, the previous conversation
-stays open. Use `:CodexReset` to explicitly discard local state and restart
-a disconnected server.
+then send or clear your draft and attachments. If a history request fails,
+the previous conversation stays open. Use `:CodexReset` to explicitly
+discard local state and restart a disconnected server.
 
-## Discuss or revise a manuscript
+### Existing manuscript commands
 
-1. In a Markdown, Typst, LaTeX or other text buffer, use **v** for a phrase
-   or **V** for whole lines. A selection can span paragraphs.
-2. Press **Space a q** to discuss it, or **Space a r** to request a revision
-   immediately. Replace Space with your leader if customized. The equivalent
-   commands in Visual mode are `:CodexAsk` and `:CodexRevise`. Keep the
-   automatic `'<,'>` range when typing the command.
-3. The chat quotes the passage and labels it with the file name and
-   original line numbers. Write your request and press **Ctrl-S** or
-   **Esc** then **Enter**. The composer title shows whether you're asking
-   or revising.
-4. In the chat, press **i** for a follow-up question or **r** for a revision.
-   The passage stays attached so you can discuss an interpretation before
-   changing the wording.
-
-For example, first ask “Do these data support diffusion, or only a transient
-power law?” Then press **r** and ask “Qualify the claim in the final sentence.
-Keep the measured exponent, equation labels and citations intact.”
-
-| In the chat | Effect |
-| --- | --- |
-| **a** or `:CodexApply` | Replace the highlighted passage with the proposed wording and detach it |
-| **x** or `:CodexDismiss` | Reject a pending proposal, keeping the passage for discussion. With no proposal, detach it |
-| **r** or `:CodexRevise` | Request a new version. Sending a new revision request supersedes the previous proposal |
-
-**Review before applying.** Only a successful structured response can become a
-proposal. Check the meaning, math and source syntax yourself. Accepting makes
-one undoable edit in the original buffer. Press **u** there to undo, or
-`:write` to save. Changes elsewhere can move the selection. If the selected
-text itself changes or its buffer closes, the plugin refuses to overwrite it.
-Dismiss the proposal and reselect the text. Rectangular selections are unsupported.
-
-The plugin reads the current buffer, including unsaved text, without yanking.
-Submitting a passage prompt sends its text, file name, original line numbers,
-filetype and your request. Follow-ups include the attached passage again.
-These turns request a read-only sandbox and decline command and file-change
-approval requests. Detaching returns to the policy selected for the thread. Detaching stops including the passage in new prompts. Previous
-messages remain in the thread. Use `:CodexNew` for a fresh conversation.
+The former Visual **Space a a** and **Space a r** shortcuts and chat
+**r**, **a**, **x** mappings have been retired. For a reviewable replacement
+in an unsaved buffer, explicitly run `:CodexRevise` on a file selection.
+Only this command requests a structured, read-only proposal. Review the
+wording, then use `:CodexApply` for one undoable buffer edit or
+`:CodexDismiss` to discard it. Run `:CodexDismiss` again to release the
+highlight before switching sessions. Applying fails if the original text
+changed or its buffer closed. Ordinary chat never resends the highlighted
+passage automatically.
 
 ## General chat
 
@@ -357,6 +358,7 @@ Node dependencies. No model account or graphics terminal is needed.
 
 ```sh
 nvim --headless -u NONE -i NONE -l tests/run.lua
+nvim --headless -u NONE -i NONE -l tests/quotes.lua
 nvim --headless -u NONE -i NONE -l tests/passage.lua
 nvim --headless -u NONE -i NONE -l tests/controls.lua
 nvim --headless -u NONE -i NONE -l tests/native.lua

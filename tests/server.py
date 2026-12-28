@@ -203,7 +203,7 @@ for line in sys.stdin:
         assert p["threadId"] == thread
         prompt = p["input"][0]["text"]
         info = saved[thread]
-        info["items"].append(user(prompt))
+        info["items"].append(dict(type="userMessage", content=p["input"]))
         if info["name"] == "New conversation":
             info["name"] = prompt[:64]
         info["model"] = p.get("model", info["model"])
@@ -261,9 +261,6 @@ for line in sys.stdin:
             passage_policy = True
             quote = json.loads(prompt.split("Selected manuscript (JSON): ")[1].split("\n")[0])
             instruction = prompt.split("Author's request:\n")[1]
-            if not p.get("outputSchema"):
-                answer("Discussing " + quote["filetype"] + ": " + quote["text"])
-                continue
             assert p["outputSchema"]["required"] == ["replacement"]
             event("item/agentMessage/delta", turnId=str(turn), itemId="a"+str(turn), delta='{"replacement":')
             if instruction == "wait":

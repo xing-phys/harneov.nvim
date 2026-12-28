@@ -55,7 +55,7 @@ function Session:can_switch()
   end
   if view.passage then
     return vim.notify(
-      "Dismiss the attached passage with x before switching sessions.",
+      "Use :CodexDismiss to detach the passage before switching sessions.",
       vim.log.levels.WARN
     )
   end
@@ -242,7 +242,7 @@ function Session:send(text, revise)
     vim.notify("Codex disconnected. Use :CodexReset to start a new thread.", vim.log.levels.WARN)
     return false
   end
-  local passage = self.view.passage
+  local passage = revise and self.view.passage
   if revise and not passage then
     vim.notify("Select a passage to revise.", vim.log.levels.WARN)
     return false
@@ -250,7 +250,7 @@ function Session:send(text, revise)
   if passage and not passage:range() then
     return false
   end
-  local input, labels = context.build(self, text, passage and passage:prompt(text, revise) or text)
+  local input, labels, quotes = context.build(self, text, passage and passage:prompt(text) or text)
   if not input then
     ui.warn(labels)
     return false
@@ -259,13 +259,16 @@ function Session:send(text, revise)
     self.view:message("Context", labels)
   end
   self.attachments = {}
-  self.view.attachments = {}
+  context.update(self)
   -- Never leave the previous suggestion actionable after a failed refinement.
   if revise then
     passage.proposal = nil
   end
   self.revising, self.replacement = revise, nil
-  self.view:message(revise and "Revision request" or "You", text)
+  self.view:message(revise and "Revision request" or "You", context.with_quotes(text, quotes))
+  if #quotes > 0 then
+    self.view:latest()
+  end
   self.picker = nil
   self.busy, self.queued, self.stopping = true, input, false
   if self.thread then
@@ -305,7 +308,7 @@ local activity_labels = {
 }
 
 function Session:readonly()
-  return self.view.passage ~= nil or self.policy == "read" or self.mode == "plan"
+  return self.revising == true or self.policy == "read" or self.mode == "plan"
 end
 
 function Session:reset_turn()
@@ -352,7 +355,7 @@ function Session:operation_start(kind, instructions)
 end
 
 function Session:steer(text)
-  if not self.turn or self.stopping or self.operation or self.view.passage then
+  if not self.turn or self.stopping or self.operation or self.revising then
     return ui.warn("Steering requires an active general chat turn.")
   end
   if not text:find("%S") then

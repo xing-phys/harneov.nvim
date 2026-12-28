@@ -128,21 +128,57 @@ local function quickfix()
   return snapshot("Quickfix", table.concat(rows, "\n"))
 end
 
+-- Compact previews are for display only. Always send the original selection.
+local function excerpt(text, limit)
+  local line = ui.single(text)
+  local short = vim.fn.strcharpart(line, 0, limit)
+  return short .. (#short < #line and "…" or "")
+end
+
+local function describe(item)
+  local label = ui.single(item.label)
+  if item.quote then
+    label = label .. "  “" .. excerpt(item.body, 72) .. "”"
+    if item.note then
+      label = label .. "  ·  " .. ui.single(item.note)
+    end
+  end
+  return label
+end
+
 local function update(s)
-  s.view.attachments = vim.tbl_map(function(item)
-    return ui.single(item.label)
-  end, s.attachments)
+  s.view.attachments = vim.tbl_map(describe, s.attachments)
   s.view:status(s.view.state)
   local win = s.view.input
   if win and api.nvim_win_is_valid(win) and api.nvim_win_get_buf(win) == s.view.draft then
-    local labels = {}
+    local quote
     for _, item in ipairs(s.attachments) do
-      table.insert(labels, ui.single(item.label))
+      if item.quote then
+        quote = item
+      end
     end
-    api.nvim_win_set_config(win, {
-      footer = #labels > 0 and " + " .. table.concat(labels, " · ") .. " "
-        or " Ctrl-S send · Ctrl-F files · Ctrl-P menu ",
-    })
+    local title = " Ask Codex "
+    local footer = " Ctrl-S send · Ctrl-F files · Ctrl-P menu "
+    local bar = ""
+    if #s.attachments > 0 then
+      title = title .. "· " .. ui.single((quote or s.attachments[#s.attachments]).label) .. " "
+      if #s.attachments > 1 then
+        title = title .. "· +" .. (#s.attachments - 1) .. " more "
+      end
+      footer = quote and " Ctrl-S send · Ctrl-G annotate or remove "
+        or " Ctrl-S send · Ctrl-G context "
+      if quote then
+        local preview = (quote.note and excerpt(quote.note, 28) .. "  ·  " or "")
+          .. excerpt(quote.body, 100)
+        -- The winbar is a statusline expression. A quote must stay literal.
+        bar = " %#Special#▏%#NormalFloat# " .. preview:gsub("%%", "%%%%") .. "%<"
+      end
+    end
+    if s.view.draft_revise and s.view.passage then
+      title = " Revise · " .. s.view.passage.label .. " "
+    end
+    vim.wo[win][0].winbar = bar
+    api.nvim_win_set_config(win, { title = title, footer = footer })
   end
 end
 M.update = update
@@ -158,7 +194,14 @@ function M.add(s, item, err)
     return ui.warn("Wait for the current session.")
   end
   for i, old in ipairs(s.attachments) do
-    if old.label == item.label or (item.path and old.path == item.path) then
+    if item.quote and item.quote == old.quote and item.body == old.body then
+      return true
+    end
+    if
+      not item.quote
+      and not old.quote
+      and (old.label == item.label or (item.path and old.path == item.path))
+    then
       s.attachments[i] = item
       update(s)
       return true
@@ -169,14 +212,42 @@ function M.add(s, item, err)
   return true
 end
 
+function M.quote(s, selection)
+  local item, err = snapshot(selection.label, selection.text)
+  if not item then
+    return ui.warn(err)
+  end
+  -- Two excerpts from the same line can have the same human-readable label.
+  item.quote =
+    table.concat({ selection.buf, selection.row, selection.col, selection.stop, selection.finish }, ":")
+  item.filetype = selection.ft
+  return M.add(s, item)
+end
+
 function M.manage(s)
   if #s.attachments == 0 then
     return ui.warn("No attachments queued.")
   end
-  local choices = { { label = "Clear all attachments" } }
-  for i, item in ipairs(s.attachments) do
-    table.insert(choices, { label = "Remove  " .. item.label, index = i })
+  -- A picker can return to Normal mode even when invoked while typing.
+  local win = s.view.input
+  local typing = win == api.nvim_get_current_win() and vim.fn.mode() == "i"
+  local cursor = typing and api.nvim_win_get_cursor(win)
+  local at_end = typing and cursor[2] == #api.nvim_get_current_line()
+  local function resume()
+    if typing and win == api.nvim_get_current_win() and api.nvim_get_current_buf() == s.view.draft then
+      api.nvim_win_set_cursor(win, cursor)
+      vim.cmd.startinsert({ bang = at_end })
+    end
   end
+  local choices = {}
+  for _, item in ipairs(s.attachments) do
+    local label = describe(item)
+    if item.quote then
+      table.insert(choices, { label = "Annotate  " .. label, item = item, annotate = true })
+    end
+    table.insert(choices, { label = "Remove  " .. label, item = item })
+  end
+  table.insert(choices, { label = "Clear all attachments" })
   local pending = s.attachments
   ui.pick(
     "Next prompt · attachments",
@@ -185,13 +256,31 @@ function M.manage(s)
       if pending ~= s.attachments then
         return
       end
-      if c.index then
-        table.remove(pending, c.index)
-      else
+      if not c.item then
         s.attachments = {}
+      elseif c.annotate then
+        return vim.ui.input(
+          { prompt = "Note for “" .. excerpt(c.item.body, 32) .. "”  ", default = c.item.note or "" },
+          ui.scoped(s, function(note)
+            if note and pending == s.attachments and vim.tbl_contains(pending, c.item) then
+              c.item.note = note:find("%S") and note or nil
+              update(s)
+            end
+            resume()
+          end)
+        )
+      else
+        for index, item in ipairs(pending) do
+          if item == c.item then
+            table.remove(pending, index)
+            break
+          end
+        end
       end
       update(s)
-    end)
+      resume()
+    end),
+    resume
   )
 end
 
@@ -287,6 +376,20 @@ local function references(text)
   return names
 end
 
+function M.with_quotes(text, quotes)
+  if #quotes == 0 then
+    return text
+  end
+  local lines = {}
+  for _, quote in ipairs(quotes) do
+    table.insert(lines, "> " .. ui.single(quote.source) .. "  “" .. excerpt(quote.text, 160) .. "”")
+    if type(quote.note) == "string" then
+      table.insert(lines, "> " .. ui.single(quote.note))
+    end
+  end
+  return table.concat(lines, "\n") .. "\n\n" .. text
+end
+
 function M.build(s, text, prompt)
   local items = vim.list_extend({}, s.attachments)
   local seen = {}
@@ -307,9 +410,11 @@ function M.build(s, text, prompt)
     end
   end
   local input = { { type = "text", text = prompt, text_elements = {} } }
-  local labels, bytes = {}, 0
+  local labels, quotes, bytes = {}, {}, 0
   for _, item in ipairs(items) do
-    table.insert(labels, ui.single(item.label))
+    if not item.quote then
+      table.insert(labels, ui.single(item.label))
+    end
     if item.input then
       if item.input.type == "localImage" then
         local path, _, size = M.path(s.cwd, item.path)
@@ -319,17 +424,22 @@ function M.build(s, text, prompt)
       end
       table.insert(input, item.input)
     else
-      bytes = bytes + #item.body
+      bytes = bytes + #item.body + #(item.note or "")
       if bytes > MAX_TEXT then
         return nil, "Combined context exceeds 256 KiB. Remove some attachments."
       end
+      local data = { source = item.label, text = item.body }
+      if item.quote then
+        data.quote, data.filetype, data.note = true, item.filetype, item.note
+        table.insert(quotes, data)
+      end
       table.insert(input, {
         type = "text",
-        text = "\n\n[Neovim context] " .. vim.json.encode({ source = item.label, text = item.body }),
+        text = "\n\n[Neovim context] " .. vim.json.encode(data),
         text_elements = {},
       })
     end
   end
-  return input, #labels > 0 and ("Attached · " .. table.concat(labels, " · ")) or nil
+  return input, #labels > 0 and ("Attached · " .. table.concat(labels, " · ")) or nil, quotes
 end
 return M

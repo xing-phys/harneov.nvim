@@ -14,9 +14,7 @@ return {
     keys = {
       { "<leader>ac", "<cmd>Codex<CR>", desc = "Open Codex" },
       { "<leader>am", "<cmd>CodexMenu<CR>", desc = "Codex actions" },
-      { "<leader>aa", ":CodexAdd<CR>", mode = "x", desc = "Attach selection to Codex" },
-      { "<leader>aq", ":CodexAsk<CR>", mode = "x", desc = "Ask Codex about selection" },
-      { "<leader>ar", ":CodexRevise<CR>", mode = "x", desc = "Revise selection with Codex" },
+      { "<leader>aq", ":CodexAsk<CR>", mode = "x", silent = true, desc = "Ask Codex about selection" },
     },
     opts = { layout = "vsplit" },
     dependencies = { "math-conceal.nvim", "snacks.nvim" },

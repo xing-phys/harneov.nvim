@@ -1,10 +1,12 @@
 -- Rebuild a transcript from Codex history. Only display data is recovered:
 -- an old proposed edit must never become an actionable buffer selection.
 local activity = require("codex_native.activity")
+local context = require("codex_native.context")
 local M = {}
 
 function M.title(thread)
   local title = thread.name or thread.preview or ""
+  title = title:match("^(.-)\n\n%[Neovim context%] ") or title
   title = title:match("Author's request:\n(.+)") or title
   if title:find("^Act as a scientific manuscript editor%.") then
     title = "Manuscript discussion"
@@ -35,19 +37,35 @@ local function transcript()
       table.insert(messages, { label = label, text = text })
     end
   end
+  -- Saved user messages can contain separate input parts or a single string
+  -- joining the prompt and snapshots. A snapshot is one line of JSON.
+  local function read_text(text, quotes)
+    local marker = "[Neovim context] "
+    if vim.startswith(text, marker) then
+      text = "\n\n" .. text
+    end
+    local chunks = vim.split(text, "\n\n" .. marker, { plain = true })
+    local visible = chunks[1]
+    for i = 2, #chunks do
+      local ok, ctx = pcall(vim.json.decode, chunks[i])
+      if not ok or type(ctx) ~= "table" or type(ctx.source) ~= "string" then
+        visible = visible .. "\n\n" .. marker .. chunks[i]
+      elseif ctx.quote == true and type(ctx.text) == "string" then
+        table.insert(quotes, ctx)
+      else
+        add("Context", ctx.source)
+      end
+    end
+    return visible
+  end
   local function consume(item)
     if item.type == "userMessage" then
-      local parts = {}
+      local parts, quotes = {}, {}
       for _, part in ipairs(item.content or {}) do
         if part.type == "text" then
-          local quote = part.text:match("^%s*%[Neovim context%] (.+)$")
-          if quote then
-            local ok, ctx = pcall(vim.json.decode, quote)
-            if ok and type(ctx) == "table" and type(ctx.source) == "string" then
-              add("Context", ctx.source)
-            end
-          else
-            table.insert(parts, part.text)
+          local visible = read_text(part.text, quotes)
+          if visible ~= "" then
+            table.insert(parts, visible)
           end
         elseif part.type == "skill" then
           add("Skill", part.name)
@@ -61,7 +79,7 @@ local function transcript()
         add("Selection · " .. p.source, p.text)
       end
       previous, revising = p, revision
-      add(revision and "Revision request" or "You", prompt or text)
+      add(revision and "Revision request" or "You", context.with_quotes(prompt or text, quotes))
     elseif item.type == "agentMessage" or item.type == "plan" then
       if revising and item.type == "agentMessage" then
         local ok, obj = pcall(vim.json.decode, item.text)

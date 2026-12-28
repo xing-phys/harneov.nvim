@@ -22,7 +22,7 @@ return {
   Buffers = "Choose an open buffer, including unsaved text",
   Diagnostics = "Attach diagnostics from the current file",
   Quickfix = "Attach the quickfix list",
-  Context = "Inspect or remove queued attachments",
+  Context = "Annotate quotes or remove queued attachments",
   Tools = "Inspect commands, output and public summaries",
   Agents = "Monitor agent activity",
   Steer = "Send guidance during a running turn",

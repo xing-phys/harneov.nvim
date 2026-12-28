@@ -1,4 +1,5 @@
 local api = vim.api
+local context = require("codex_native.context")
 local M = {}
 
 local function geometry(input)
@@ -14,13 +15,10 @@ local function geometry(input)
   }
 end
 
-local function float(buf, input, title)
+local function float(buf, input)
   local config = geometry(input)
   config.style, config.border, config.zindex = "minimal", "rounded", input and 65 or 55
-  config.title = title or " Codex "
-  if input and config.width > 49 then
-    config.footer = " Ctrl-S send · Esc normal · q keep draft "
-  end
+  config.title = input and " Ask Codex " or " Codex "
   return api.nvim_open_win(buf, true, config)
 end
 
@@ -99,17 +97,11 @@ function M.compose(session, revise)
     return vim.notify("Wait for the conversation to load.", vim.log.levels.WARN)
   end
   local view = session.view
-  if revise ~= nil then
-    view.draft_revise = revise
-  end
-  view.draft_revise = view.passage and view.draft_revise or false
-  local title = view.draft_revise and " Revise " or " Ask Codex "
-  if view.passage then
-    title = title .. "· " .. view.passage.label .. " "
-  end
+  view.draft_revise = revise == true
   if owns(view.input, view.draft) then
-    api.nvim_win_set_config(view.input, { title = title })
+    context.update(session)
     api.nvim_set_current_win(view.input)
+    vim.cmd.startinsert({ bang = true })
     return
   end
   if not view.draft or not api.nvim_buf_is_valid(view.draft) then
@@ -132,7 +124,12 @@ function M.compose(session, revise)
         close()
       end)
     end
-    for key, action in pairs({ ["<C-f>"] = "attach", ["<C-p>"] = "menu", ["<C-b>"] = "buffers" }) do
+    for key, action in pairs({
+      ["<C-f>"] = "attach",
+      ["<C-p>"] = "menu",
+      ["<C-b>"] = "buffers",
+      ["<C-g>"] = "context",
+    }) do
       vim.keymap.set({ "i", "n" }, key, function()
         if action == "menu" then
           close()
@@ -144,8 +141,8 @@ function M.compose(session, revise)
     vim.keymap.set("n", "<CR>", submit, { buffer = buf, desc = "Send to Codex" })
     vim.keymap.set("n", "q", close, { buffer = buf, desc = "Keep draft" })
   end
-  view.input = float(view.draft, true, title)
-  require("codex_native.context").update(session)
+  view.input = float(view.draft, true)
+  context.update(session)
   vim.wo[view.input].wrap = true
   vim.wo[view.input].linebreak = true
   vim.cmd.startinsert({ bang = true })

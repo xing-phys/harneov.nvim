@@ -7,7 +7,7 @@ function M.single(text)
   return vim.trim((text or ""):gsub("[%s%c]+", " "))
 end
 
-function M.pick(title, choices, callback)
+function M.pick(title, choices, callback, cancel)
   if #choices == 0 then
     return M.warn("No options available for " .. title)
   end
@@ -22,6 +22,8 @@ function M.pick(title, choices, callback)
   }, function(choice)
     if choice then
       callback(choice)
+    elseif cancel then
+      cancel()
     end
   end)
 end
