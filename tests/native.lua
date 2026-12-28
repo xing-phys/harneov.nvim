@@ -43,6 +43,13 @@ end
 vim.cmd("2CodexAdd")
 local s = c.open()
 local v = s.view
+local function change_chat()
+  wait(function()
+    return c.current() ~= s and c.current().thread
+  end)
+  s = c.current()
+  v = s.view
+end
 local function text(b)
   return table.concat(api.nvim_buf_get_lines(b or v.buf, 0, -1, false), "\n")
 end
@@ -89,22 +96,19 @@ wait(function()
   return s.name == "Research questions"
 end)
 c.ask("/fork")
-wait(function()
-  return s.parent == first
-end)
+change_chat()
+assert(s.parent == first)
 assert(text():find("plan request") and not text():find("compiler warning"))
 local fork = s.thread
 selected = "t1"
 c.ask("/fork pick")
-wait(function()
-  return s.parent == fork
-end)
+change_chat()
+assert(s.parent == fork)
 assert(not text():find("plan request"))
 selected = "Research questions"
 c.ask("/branches")
-wait(function()
-  return s.thread == first
-end)
+change_chat()
+assert(s.thread == first)
 c.ask("/compact")
 ready()
 assert(v.state == "Compacted" and not s.remaining)
@@ -159,15 +163,17 @@ c.ask("//literal")
 ready()
 assert(text():find("/literal"))
 local id = s.thread
+local old_buf = v.buf
 vim.cmd("CodexNew")
+change_chat()
 ready()
 assert(#s.order == 0 and not next(v.tools))
+api.nvim_buf_delete(old_buf, { force = true })
 selected = id:sub(-6)
 vim.cmd.CodexSessions()
+change_chat()
 ready()
-wait(function()
-  return s.thread == id
-end)
+assert(s.thread == id)
 assert(#s.order == 5 and s.logs.cmd.body == "all passed")
 assert(not text():find("all passed"))
 local requests = require("codex_native.requests")

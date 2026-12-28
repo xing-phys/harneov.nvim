@@ -64,12 +64,13 @@ assert(not s.has_turn and contents(draft) == "" and not contents():find("αβ汉
 assert(preview():find("αβ汉") and vim.fn.getreg('"') == "keep my register")
 local request = s.client.request
 local sent
-function s.client:request(method, params, callback)
+local function record(self, method, params, callback)
   if method == "turn/start" then
     sent = params
   end
   return request(self, method, params, callback)
 end
+s.client.request = record
 local function quote(i)
   local part = sent.input[i].text:match("^%s*%[Neovim context%] (.+)$")
   return vim.json.decode(assert(part))
@@ -143,9 +144,21 @@ assert(api.nvim_win_get_cursor(v.win)[1] == api.nvim_buf_line_count(v.buf))
 -- Resuming preserves quote previews and notes without reattaching them.
 local thread = s.thread
 vim.cmd("CodexNew")
+local other = codex.current()
+assert(other ~= s)
+api.nvim_buf_delete(v.buf, { force = true })
+assert(vim.wait(4000, function()
+  return other.thread
+end))
+codex.navigate(other, { id = thread, historyMode = "paginated" })
+assert(vim.wait(4000, function()
+  return codex.current() ~= other
+end))
+s = codex.current()
+v = s.view
+s.client.request = record
 ready()
-s:switch({ id = thread, historyMode = "paginated" })
-ready()
+assert(s.thread == thread)
 assert(#s.attachments == 0 and contents():find("Check the notation"))
 assert(contents():find("Compare these and") and not contents():find("Neovim context"))
 vim.cmd("normal " .. older_reply() .. "G0v aq")

@@ -3,7 +3,7 @@ local api = vim.api
 local ui = require("codex_native.ui")
 local M = {}
 function M.open(s)
-  if not s:can_switch() then
+  if not s:can_handoff() then
     return
   end
   if s.opts.cmd[2] ~= "app-server" or #s.opts.cmd ~= 2 then
@@ -25,7 +25,11 @@ function M.open(s)
       return
     end
     if target then
-      s:switch(target)
+      s:load(target, {}, function(err)
+        if err then
+          s:failed(err)
+        end
+      end)
     else
       s.view:status("Ready · s for CLI history")
     end

@@ -31,10 +31,10 @@ end
 
 local function transcript()
   local messages = {}
-  local previous, revising
+  local previous, revising, turn
   local function add(label, text)
     if type(text) == "string" and text ~= "" then
-      table.insert(messages, { label = label, text = text })
+      table.insert(messages, { label = label, text = text, turn = turn })
     end
   end
   -- Saved user messages can contain separate input parts or a single string
@@ -58,7 +58,8 @@ local function transcript()
     end
     return visible
   end
-  local function consume(item)
+  local function consume(item, turn_id)
+    turn = turn_id
     if item.type == "userMessage" then
       local parts, quotes = {}, {}
       for _, part in ipairs(item.content or {}) do
@@ -107,7 +108,7 @@ function M.load(client, thread, done)
   if thread.historyMode ~= "paginated" then
     for _, turn in ipairs(thread.turns or {}) do
       for _, item in ipairs(turn.items or {}) do
-        consume(item)
+        consume(item, turn.id)
       end
     end
     return done(messages)
@@ -124,7 +125,7 @@ function M.load(client, thread, done)
         return done(nil, err or "Cannot load Codex history")
       end
       for _, entry in ipairs(result.data) do
-        consume(entry.item)
+        consume(entry.item, entry.turnId)
       end
       if result.nextCursor then
         return page(result.nextCursor)

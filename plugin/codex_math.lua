@@ -50,11 +50,15 @@ command("CodexAdd", function(args)
 end, { range = true, desc = "Attach selected text to the next general chat prompt" })
 
 for name, description in pairs(require("codex_native.catalog")) do
+  local selection = name == "Side" or name == "Fork"
   command("Codex" .. name, function(args)
     local native = require("codex_native")
+    if selection and args.range > 0 then
+      return native.from_reply(name:lower(), args.line1, args.line2, args.args)
+    end
     if name == "Stop" then
       return native.stop()
     end
     native.control(name:lower(), args.args)
-  end, { nargs = "*", desc = description })
+  end, { nargs = "*", range = selection, desc = description })
 end

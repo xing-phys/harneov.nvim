@@ -1,5 +1,4 @@
-local rpc = require("codex_native.rpc")
-local requests = require("codex_native.requests")
+local Connection = require("codex_native.connection")
 local Passage = require("codex_native.passage")
 local history = require("codex_native.history")
 local activity = require("codex_native.activity")
@@ -21,13 +20,28 @@ function Session:update_bar()
   self.view:bar(self.model, self.effort, self.remaining, self.thread, self.mode, self.policy)
 end
 
+function Session:set_name(name)
+  self.name = ui.single(name)
+  self.view:set_title(self.name, self.owner)
+end
+
+function Session:rename(name)
+  ui.request(self, "thread/name/set", { threadId = self.thread, name = name }, function()
+    self.auto_title = false
+    self:set_name(name)
+  end)
+end
+
 function Session:adopt(result)
   local t = result.thread
   self.thread = t.id
   self.history_mode = t.historyMode
   self.mode = result.collaborationMode and result.collaborationMode.mode
   self.parent = t.forkedFromId
-  self.name = t.name
+  self.owner = t.attachedToThreadId
+  self.view.parent = self.owner or self.parent
+  self.auto_title = not t.name and not (t.preview and t.preview ~= "") or t.name == "New conversation"
+  self:set_name(self.auto_title and "New conversation" or history.title(t))
   self.policy, self.usage, self.operation, self.turn_start = nil, nil, nil, nil
   self.model = result.model or t.model or self.opts.model
   self.effort = self.opts.effort or result.reasoningEffort or t.reasoningEffort
@@ -48,16 +62,13 @@ function Session:thread_params()
   }
 end
 
-function Session:can_switch()
+function Session:can_handoff()
   local view = self.view
   if self.busy or self.switching or self.client.closed or self.cli then
     return
   end
   if view.passage then
-    return vim.notify(
-      "Use :CodexDismiss to detach the passage before switching sessions.",
-      vim.log.levels.WARN
-    )
+    return vim.notify("Use :CodexDismiss to detach the passage before CLI handoff.", vim.log.levels.WARN)
   end
   if view.draft and vim.api.nvim_buf_is_valid(view.draft) then
     local draft = table.concat(vim.api.nvim_buf_get_lines(view.draft, 0, -1, false), "\n")
@@ -75,104 +86,90 @@ function Session:can_switch()
   return true
 end
 
-function Session:switch(target, fork)
-  if not self:can_switch() then
-    return
-  end
-  local view = self.view
-  if target and target.status and target.status.type == "active" then
-    return vim.notify("That session is still running.", vim.log.levels.WARN)
-  end
+-- A buffer adopts a thread once. Only CLI handoff reloads that same thread.
+function Session:load(target, spec, done)
   local params = self:thread_params()
+  local method = "thread/start"
   if target then
+    self.switching = true
+    self.view:status("Loading history…")
+    method = spec.fork and "thread/fork" or "thread/resume"
     params.threadId = target.id
     params.excludeTurns = target.historyMode == "paginated"
-    if type(fork) == "string" then
-      params.lastTurnId = fork
-    end
+    params.lastTurnId = spec.last_turn
+    params.beforeTurnId = spec.before_turn
+    params.attachToSource = spec.side or nil
+  else
+    params.historyMode = "paginated"
   end
-  self.switching, self.picker = true, nil
-  view:status(target and "Loading history…" or "Starting session…")
-  local function unsubscribe(id)
-    self.client:request("thread/unsubscribe", { threadId = id }, function() end)
-  end
-  local function failed(err)
-    self.switching = false
-    view:status("Ready")
-    vim.notify("Cannot switch Codex sessions: " .. err, vim.log.levels.ERROR)
-  end
-  -- Keep the current transcript and thread until the entire replacement is ready.
-  local method = fork and "thread/fork" or target and "thread/resume" or "thread/start"
   self.client:request(method, params, function(result, err)
     local t = result and result.thread
-    if err or not (t and t.id) then
-      return failed(err or "Missing thread ID")
+    local function fail(message)
+      self.switching = false
+      done(message)
     end
-    if (target and not fork and t.id ~= target.id) or (t.cwd and t.cwd ~= self.cwd) then
-      if t.id ~= self.thread then
-        unsubscribe(t.id)
-      end
-      return failed("Unexpected conversation or working directory")
+    if err or not (t and t.id) then
+      return fail(err or "Missing thread ID")
+    end
+    if target and ((not spec.fork and t.id ~= target.id) or (spec.fork and t.id == target.id)) then
+      return fail("Unexpected thread ID")
+    end
+    self.loading_id = t.id
+    if t.cwd and t.cwd ~= self.cwd then
+      return fail("Unexpected working directory")
+    end
+    if spec.side and t.attachedToThreadId ~= target.id then
+      return fail("This Codex server did not attach the fork to the parent.")
     end
     local function install(messages, history_err)
       if history_err then
-        if t.id ~= self.thread then
-          unsubscribe(t.id)
-        end
-        return failed(history_err)
+        return fail(history_err)
       end
-      local old = self.thread
-      if view.draft and vim.api.nvim_buf_is_valid(view.draft) then
-        vim.api.nvim_buf_delete(view.draft, { force = true })
-        view.draft = nil
+      if target then
+        activity.reset(self)
+        self.view:restore(messages)
+        activity.restore(self, messages)
+        self.has_turn = #messages > 0
       end
-      activity.reset(self)
-      view:restore(messages)
-      activity.restore(self, messages)
-      self.has_turn = #messages > 0
+      local early_title = self.early_title
       self:adopt(result)
-      self.switching = false
-      if old ~= t.id then
-        unsubscribe(old)
+      self.switching, self.loading_id, self.early_title = false, nil, nil
+      if early_title and self.auto_title then
+        self:set_name(early_title)
+        self.auto_title = false
       end
+      done()
     end
     if target then
       history.load(self.client, t, install)
     else
-      install({})
+      install()
     end
   end)
 end
 
-function Session:start()
+function Session:start(target, spec, done)
   self.view:status("Connecting…")
-  self.client = rpc.start(self.opts.cmd, self.cwd, {
-    exit = function(error)
-      self:failed(error)
-    end,
-    request = function(...)
-      requests.handle(self, ...)
-    end,
-    event = function(...)
-      self:event(...)
-    end,
-    ready = function(client)
-      client:request("thread/start", self:thread_params(), function(result, err)
-        if err or not (result and result.thread and result.thread.id) then
-          return client:fail(err or "No thread ID returned by Codex")
+  Connection.connect(self, function()
+    self:load(target, spec, function(err)
+      if err then
+        if target then
+          return done(err)
         end
-        self:adopt(result)
-        local callback = self.after_connect
-        self.after_connect = nil
-        if callback and not self.busy then
-          callback()
-        end
-        if self.queued then
-          self:begin()
-        end
-      end)
-    end,
-  })
+        self.client:close()
+        return self:failed(err)
+      end
+      done()
+      local callback = self.after_connect
+      self.after_connect = nil
+      if callback and not self.busy then
+        callback()
+      end
+      if self.queued then
+        self:begin()
+      end
+    end)
+  end)
 end
 
 function Session:begin()
@@ -254,6 +251,18 @@ function Session:send(text, revise)
   if not input then
     ui.warn(labels)
     return false
+  end
+  if not self.thread or self.auto_title then
+    local title = vim.fn.strcharpart(ui.single(text), 0, 72)
+    if not self.thread then
+      self.early_title = title
+    else
+      self.auto_title = false
+      self:set_name(title)
+      if self.owner or self.parent then
+        self:rename(title)
+      end
+    end
   end
   if labels then
     self.view:message("Context", labels)
@@ -383,7 +392,8 @@ function Session:event(method, p)
     return
   end
   if method == "thread/name/updated" then
-    self.name = p.threadName or p.name
+    self.auto_title = false
+    self:set_name(p.threadName or p.name)
     return
   end
   if method == "thread/compacted" then
@@ -419,7 +429,7 @@ function Session:event(method, p)
     end
   elseif method == "item/agentMessage/delta" or method == "item/plan/delta" then
     if not self.revising then
-      view:delta(p.itemId, p.delta)
+      view:delta(p.itemId, p.delta, id or self.turn)
     end
   elseif method == "item/started" then
     if activity_labels[item.type] then
@@ -438,7 +448,7 @@ function Session:event(method, p)
       end
     elseif item.type == "agentMessage" or item.type == "plan" then
       self.last_answer = item.text
-      view:complete(item.id, item.text)
+      view:complete(item.id, item.text, id or self.turn)
     elseif item.type == "exitedReviewMode" and item.review then
       self.review = item.review
     elseif item.type == "contextCompaction" then
@@ -480,7 +490,6 @@ function Session.new(cwd, opts, view)
   self.attachments = {}
   self.view.attachments = {}
   activity.reset(self)
-  self:start()
   return self
 end
 

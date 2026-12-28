@@ -8,6 +8,21 @@ local function lines(text)
   return vim.split(text:gsub("\r\n", "\n"), "\n", { plain = true })
 end
 
+function View:set_title(title, owner)
+  title = title ~= "" and title or "New conversation"
+  self.title = title
+  self.owner = owner
+  local b = vim.b[self.buf]
+  b.codex_title, b.codex_owner_id, b.codex_parent_id = title, owner, self.parent
+  -- Duplicate titles are common after a fork. Buffer pickers show the
+  -- human-readable tail, while the URI remains unique even before thread/start.
+  local tail = vim.fn.strcharpart(title:gsub("[/\\]", "∕"), 0, 96)
+  local name = ("codex://%d/%s%s"):format(self.buf, owner and "↳ " or "", tail)
+  if api.nvim_buf_get_name(self.buf) ~= name then
+    api.nvim_buf_set_name(self.buf, name)
+  end
+end
+
 function View:latest()
   if self.win and api.nvim_win_is_valid(self.win) and api.nvim_win_get_buf(self.win) == self.buf then
     api.nvim_win_set_cursor(self.win, { api.nvim_buf_line_count(self.buf), 0 })
@@ -67,6 +82,10 @@ function View:status(value)
       .. "   ·   :CodexDismiss"
   end
   local extra = {}
+  if self.parent then
+    local relation = self.owner and "Side chat of " or "Branched from "
+    table.insert(extra, { { relation .. self.parent:sub(-6) .. "  ·  gP return", "Special" } })
+  end
   if self.attachments and #self.attachments > 0 then
     table.insert(extra, { { "+ " .. table.concat(self.attachments, " · "), "Special" } })
   end
@@ -74,14 +93,18 @@ function View:status(value)
     id = self.footer,
     virt_lines = vim.list_extend(extra, {
       {
-        { "m ", "Identifier" },
-        { "model  ", "Comment" },
-        { "e ", "Identifier" },
-        { "effort  ", "Comment" },
         { "s ", "Identifier" },
         { "sessions  ", "Comment" },
         { "n ", "Identifier" },
         { "new  ", "Comment" },
+        { "S ", "Identifier" },
+        { "side chats  ", "Comment" },
+        { "gS ", "Identifier" },
+        { "new side  ", "Comment" },
+        { "m ", "Identifier" },
+        { "model  ", "Comment" },
+        { "e ", "Identifier" },
+        { "effort  ", "Comment" },
         { "? ", "Identifier" },
         { "menu", "Comment" },
       },
@@ -94,8 +117,8 @@ end
 
 local colors = { You = "Identifier", Codex = "Title", Error = "DiagnosticError", Image = "Special" }
 
-function View:label(row, label)
-  table.insert(self.headers, { row = row, label = label })
+function View:label(row, label, turn)
+  table.insert(self.headers, { row = row, label = label, turn = turn })
   api.nvim_buf_set_extmark(self.buf, ns, row, 0, {
     end_col = #label,
     hl_group = colors[label] or "Comment",
@@ -106,19 +129,24 @@ end
 
 -- Use actual message boundaries, including restored replies. Markdown may
 -- itself contain the words "Codex" or "You" on a line of their own.
-function View:quote_source(first, last)
+function View:message_at(first, last)
   for i = #self.headers, 1, -1 do
     local header = self.headers[i]
-    if header.row <= last then
+    if header.row <= (last or first) then
       if first >= header.row + 2 then
-        if header.label == "Codex" then
-          return "Codex reply"
-        elseif header.label == "You" then
-          return "Your message"
-        end
+        return header
       end
       break
     end
+  end
+end
+
+function View:quote_source(first, last)
+  local header = self:message_at(first, last)
+  if header and header.label == "Codex" then
+    return "Codex reply"
+  elseif header and header.label == "You" then
+    return "Your message"
   end
   return "Codex chat"
 end
@@ -138,7 +166,7 @@ function View:restore(messages)
       message.row = #content
     else
       local label = message.label:gsub("%c", " ")
-      table.insert(marks, { #content + 1, label })
+      table.insert(marks, { #content + 1, label, message.turn })
       vim.list_extend(content, { "", label, "" })
       vim.list_extend(content, lines(message.text))
     end
@@ -152,7 +180,7 @@ function View:restore(messages)
   self:replace(0, -1, content)
   api.nvim_buf_set_extmark(self.buf, ns, 0, 0, { end_col = 5, hl_group = "Title" })
   for _, mark in ipairs(marks) do
-    self:label(mark[1], mark[2])
+    self:label(mark[1], mark[2], mark[3])
   end
   for _, win in ipairs(vim.fn.win_findbuf(self.buf)) do
     api.nvim_win_set_cursor(win, { #content, 0 })
@@ -160,14 +188,14 @@ function View:restore(messages)
   render.images(self, 1, #content, table.concat(content, "\n"))
 end
 
-function View:message(label, text)
+function View:message(label, text, turn)
   self:finish()
   local start = api.nvim_buf_line_count(self.buf) - 1
   label = label:gsub("%c", " ")
   local content = { "", label, "" }
   vim.list_extend(content, lines(text))
   self:replace(start, start, content)
-  self:label(start + 1, label)
+  self:label(start + 1, label, turn)
   if label == "Image" then
     render.images(self, start + 3, start + #content, text)
   end
@@ -186,9 +214,9 @@ function View:flush()
   self:replace(last - 1, last, lines(tail .. delta))
 end
 
-function View:delta(id, text)
+function View:delta(id, text, turn)
   if not self.current or self.current.id ~= id then
-    local first = self:message("Codex", "")
+    local first = self:message("Codex", "", turn)
     self.current = { id = id, first = first, chunks = {} }
     self:status("Writing…")
   end
@@ -205,9 +233,9 @@ end
 
 -- The completed item is authoritative. Some servers send only this event,
 -- others stream a draft first. Never append the final answer twice.
-function View:complete(id, text)
+function View:complete(id, text, turn)
   if not self.current or self.current.id ~= id then
-    self:delta(id, "")
+    self:delta(id, "", turn)
   end
   self:finish(text)
 end
@@ -233,7 +261,7 @@ function View.new(cwd, opts)
   local buf = api.nvim_create_buf(true, true)
   local self =
     setmetatable({ buf = buf, cwd = cwd, opts = opts, images = {}, tools = {}, headers = {} }, View)
-  api.nvim_buf_set_name(buf, "codex://" .. buf .. "/" .. vim.fs.basename(cwd))
+  self:set_title("New conversation")
   vim.bo[buf].bufhidden = "hide"
   vim.bo[buf].undolevels = -1
   vim.bo[buf].filetype = "codex_math"

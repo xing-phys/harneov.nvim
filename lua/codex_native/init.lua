@@ -12,7 +12,8 @@ local context = require("codex_native.context")
 local M = {}
 local defaults = { cmd = { "codex", "app-server" }, layout = "vsplit", math = true, images = true }
 local opts = defaults
-local sessions = {}
+local sessions = {} -- transcript buffer -> session
+local visit = 0
 local group = api.nvim_create_augroup("CodexMath", { clear = true })
 
 function M.setup(config)
@@ -23,10 +24,53 @@ local function cwd()
   return vim.b.codex_cwd or vim.fn.getcwd()
 end
 
+local function current()
+  local direct = sessions[vim.b.codex_buffer or api.nvim_get_current_buf()]
+  if direct then
+    return direct
+  end
+  local root, recent = cwd()
+  for _, s in pairs(sessions) do
+    if s.cwd == root and s.visited and (not recent or s.visited > recent.visited) then
+      recent = s
+    end
+  end
+  return recent
+end
+M.current = current
+
+function M.find(root, id)
+  for _, s in pairs(sessions) do
+    if
+      s.cwd == root
+      and s.client
+      and not s.client.closed
+      and (s.thread == id or s.resuming == id or s.loading_id == id)
+    then
+      return s
+    end
+  end
+end
+
+function M.live(root, owner)
+  local result = {}
+  for _, s in pairs(sessions) do
+    if s.cwd == root and s.owner == owner and s.thread and not s.client.closed then
+      table.insert(result, s)
+    end
+  end
+  table.sort(result, function(a, b)
+    return (a.visited or 0) > (b.visited or 0)
+  end)
+  return result
+end
+
 local function dispose(session)
   local view = session.view
-  sessions[session.cwd] = nil
-  session.client:close()
+  sessions[view.buf] = nil
+  if session.client then
+    session.client:close()
+  end
   if session.panel then
     session.panel.close()
   end
@@ -44,20 +88,43 @@ local function dispose(session)
   end
 end
 
-local function open(root, layout)
-  local src = vim.bo.buftype == "" and api.nvim_get_current_buf() or nil
-  local session = sessions[root]
-  if session then
-    session.source = src or session.source
-    window.show(session.view, layout)
-    return session
-  end
+local function create(root, source)
   local view = View.new(root, opts)
-  window.show(view, layout)
-  render.attach(view)
-  session = Session.new(root, opts, view)
-  session.source = src
-  sessions[root] = session
+  local session = Session.new(root, opts, view)
+  session.source = source
+  sessions[view.buf] = session
+  api.nvim_create_autocmd({ "BufEnter", "WinEnter" }, {
+    group = group,
+    buffer = view.buf,
+    callback = function()
+      visit = visit + 1
+      session.visited = visit
+      local win = api.nvim_get_current_win()
+      -- Opening a float can briefly enter the old buffer in the new window.
+      local visible = view.win
+        and api.nvim_win_is_valid(view.win)
+        and api.nvim_win_get_buf(view.win) == view.buf
+      if not visible and api.nvim_win_get_buf(win) == view.buf then
+        view.win, view.previous, view.layout = win, nil, "buffer"
+      end
+    end,
+  })
+  api.nvim_create_autocmd("BufWinEnter", {
+    group = group,
+    buffer = view.buf,
+    callback = function()
+      if api.nvim_get_current_buf() == view.buf then
+        window.configure(view, api.nvim_get_current_win())
+      end
+    end,
+  })
+  api.nvim_create_autocmd("BufWinLeave", {
+    group = group,
+    buffer = view.buf,
+    callback = function()
+      window.remember(view, view.win)
+    end,
+  })
   api.nvim_create_autocmd("BufUnload", {
     group = group,
     buffer = view.buf,
@@ -83,6 +150,9 @@ local function open(root, layout)
     p = "steps",
     f = "fork",
     b = "branches",
+    S = "sides",
+    gS = "side",
+    gP = "parent",
     ["@"] = "attach",
   }) do
     map(key, function()
@@ -90,6 +160,19 @@ local function open(root, layout)
     end, "Codex " .. action)
   end
   map("i", compose, "Ask Codex")
+  map("gF", function()
+    commands.run(session, "fork", "here")
+  end, "Branch through this reply")
+  vim.keymap.set("x", "gS", ":CodexSide<CR>", {
+    buffer = view.buf,
+    silent = true,
+    desc = "Ask about selection in a side chat",
+  })
+  vim.keymap.set("x", "gF", ":CodexFork<CR>", {
+    buffer = view.buf,
+    silent = true,
+    desc = "Branch through selected reply",
+  })
   vim.keymap.set("x", "<CR>", ":CodexAsk<CR>", {
     buffer = view.buf,
     silent = true,
@@ -132,23 +215,126 @@ local function open(root, layout)
   return session
 end
 
+local function open(root, layout, fresh, inherited_source)
+  local source = vim.bo.buftype == "" and api.nvim_get_current_buf() or nil
+  local s = not fresh and current()
+  if s then
+    s.source = source or s.source
+    window.show(s.view, layout)
+    return s
+  end
+  s = create(root, source or inherited_source)
+  window.show(s.view, layout)
+  render.attach(s.view)
+  s:start(nil, {}, function() end)
+  return s
+end
+
+-- Preserve every other conversation, including drafts and active streams.
+-- A new subscription stays hidden until all of its history is available.
+function M.navigate(from, target, spec)
+  spec = spec or {}
+  from.picker = nil
+  local existing = target and not spec.fork and M.find(from.cwd, target.id)
+  if existing then
+    if existing.resuming or existing.loading_id then
+      return
+    end
+    if existing ~= from then
+      window.visit(existing.view, from.view, spec.beside)
+    end
+    return existing
+  end
+  if target and not spec.fork and target.status and target.status.type == "active" then
+    return vim.notify("That conversation is running in another client.", vim.log.levels.WARN)
+  end
+
+  local s = create(from.cwd, from.source)
+  local view = s.view
+  if target then
+    s.resuming = not spec.fork and target.id or nil
+    vim.bo[view.buf].buflisted = false
+  else
+    window.visit(view, from.view)
+    render.attach(view)
+  end
+  s:start(target, spec, function(err)
+    if err then
+      api.nvim_buf_delete(view.buf, { force = true })
+      return vim.notify("Cannot open Codex conversation: " .. err, vim.log.levels.ERROR)
+    end
+    if not target then
+      return
+    end
+    s.resuming = nil
+    vim.bo[view.buf].buflisted = true
+    if spec.fork then
+      s.auto_title = true
+      s:set_name((spec.side and "Side chat" or "Branch") .. " · " .. from.name)
+      s.policy, s.mode = from.policy, from.mode
+      s.model, s.effort = from.model, from.effort
+      s.override_model, s.override_effort = from.override_model, from.override_effort
+      s:update_bar()
+    end
+    local focus = (vim.b.codex_buffer or api.nvim_get_current_buf()) == from.view.buf
+      and not from.client.closed
+    if focus then
+      window.visit(view, from.view, spec.side or spec.beside)
+    end
+    render.attach(view)
+    if spec.quote and not context.quote(s, spec.quote) then
+      return
+    end
+    if spec.prompt and spec.prompt:find("%S") then
+      s:send(spec.prompt)
+    elseif (spec.side or spec.quote) and focus then
+      window.compose(s)
+    end
+  end)
+  return s
+end
+
 function M.open(layout)
   return open(cwd(), layout)
 end
 
+function M.new(from, layout)
+  if layout == "" then
+    layout = nil
+  end
+  if layout and not vim.tbl_contains({ "split", "vsplit", "float", "buffer" }, layout) then
+    return vim.notify("Use /new with split, vsplit, float or buffer.", vim.log.levels.WARN)
+  end
+  if from and not layout then
+    return M.navigate(from)
+  end
+  return open(from and from.cwd or cwd(), layout, true, from and from.source)
+end
+
 function M.control(action, arg)
   local root = cwd()
-  local existing = sessions[root]
-  local session = open(root)
+  local existing = current()
   if action == "new" and not existing then
-    return
+    return M.new(nil, arg)
   end
+  local session = open(root)
   return commands.run(session, action, arg)
+end
+
+function M.from_reply(action, first, last, arg)
+  local session = sessions[api.nvim_get_current_buf()]
+  if not session then
+    return vim.notify("Select a reply in a Codex conversation.", vim.log.levels.WARN)
+  end
+  local quote = Passage.capture(first, last, session.view)
+  if quote then
+    commands.from_reply(session, action, quote, arg)
+  end
 end
 
 function M.selection(first, last)
   local root = cwd()
-  local session = sessions[root]
+  local session = current()
   local item = Passage.capture(first, last, session and session.view)
   if not item then
     return
@@ -172,7 +358,7 @@ end
 
 function M.ask(prompt, revise, first, last)
   local root = cwd()
-  local session = sessions[root]
+  local session = current()
   local view = session and session.view
   if session and (session.switching or session.cli) then
     return warn("Wait for the conversation to load.")
@@ -218,7 +404,7 @@ function M.ask(prompt, revise, first, last)
 end
 
 function M.apply()
-  local session = sessions[cwd()]
+  local session = current()
   local view = session and session.view
   local passage = view and view.passage
   if not passage or not passage.proposal then
@@ -241,7 +427,7 @@ function M.apply()
 end
 
 function M.dismiss()
-  local session = sessions[cwd()]
+  local session = current()
   local view = session and session.view
   if not view or not view.passage then
     return warn("No passage attached.")
@@ -260,7 +446,7 @@ function M.dismiss()
 end
 
 function M.stop()
-  local session = sessions[cwd()]
+  local session = current()
   if session then
     session:interrupt()
   end
@@ -268,7 +454,7 @@ end
 
 function M.reset()
   local root = cwd()
-  local session = sessions[root]
+  local session = current()
   local layout
   if session then
     if session.cli then
@@ -278,7 +464,7 @@ function M.reset()
     window.hide(session.view)
     api.nvim_buf_delete(session.view.buf, { force = true })
   end
-  return open(root, layout)
+  return open(root, layout, true)
 end
 
 api.nvim_create_autocmd("VimResized", {

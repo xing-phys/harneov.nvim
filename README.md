@@ -18,10 +18,15 @@ and commands still work. Visual **Space a q** now opens ordinary chat.
 
 | Action | LazyVim keys | Command |
 | --- | --- | --- |
-| Open the chat in the current directory | `Space a c` | `:Codex` |
+| Focus the most recent chat in the current directory | `Space a c` | `:Codex` |
+| Start another chat | `n` in chat | `:CodexNew` |
+| Start a chat in a second pane | | `:CodexNew vsplit` |
 | Search native actions | `Space a m` or `?` in chat | `:CodexMenu` |
 | Ask with selected text from a file or chat | Visual `Space a q` | `:CodexAsk` |
 | Quote an earlier reply in chat | Visual `Enter` | `:CodexAsk` |
+| Ask about a selection in a side chat | Visual `gS` in chat | `:CodexSide` |
+| Browse this conversation's side chats | `S` in chat | `:CodexSides` |
+| Return to the parent chat | `gP` in chat | `:CodexParent` |
 | Annotate or remove a quote | `Ctrl-G` in the composer | `:CodexContext` |
 
 Press **i** in chat to compose and **Ctrl-S** to send. **Ctrl-P** opens
@@ -181,6 +186,47 @@ relative to HEAD, including your own unsaved work. Clean buffers with
 `autoread` follow reported patches. Modified buffers are never forcibly
 reloaded.
 
+## Conversations as buffers
+
+Each conversation has its own listed buffer, named after the chat. A unique
+`codex://` prefix keeps duplicate titles distinct. Use `:ls`, `:buffer` or
+your usual buffer picker. Rename the chat with `:CodexRename` to update its
+buffer name too. Side chat names start with **↳**.
+
+Press **n** to start another chat in the same pane. The previous chat keeps
+its draft, quotes, model settings, activity and any running turn. Use
+`:CodexNew vsplit`, `:CodexNew split` or `:CodexNew float` to see two chats
+at once. From a file, `:Codex` and Visual **Space a q** target the chat you
+most recently focused in that directory. Focus the intended chat before
+returning to the file to make a selection.
+
+### Follow-ups, side chats and branches
+
+Select text within a completed reply with **v** or **V**, then choose where
+to continue.
+
+| Visual key | Where your next message goes |
+| --- | --- |
+| **Enter** | The current chat, with the selection quoted |
+| **gS** | A side chat owned by this conversation, with the selection quoted |
+| **gF** | An independent branch through this reply, with the selection quoted |
+
+A **side chat** inherits context through the chosen reply and displays its
+own messages. It opens in a split when space permits. Use **gP** to return
+to its parent, then **S** there to reopen it, even after closing its buffer.
+Only the parent lists it in Codex. An open side chat still appears in
+Neovim's buffer picker. Codex requires local paginated history for attached
+chats. New chats request this format. Older legacy sessions support branches.
+
+A **branch** starts with a copy of the transcript through the chosen turn
+and has its own entry in **s** and **b**. You can continue it independently,
+create side chats under it, or use **gP** to revisit its origin.
+
+Neither operation adds messages to the original conversation. **All chats
+in the same directory share files.** Changes on disk are visible to other
+chats, so avoid concurrent edits to the same file. Approval prompts identify
+the requesting chat by its buffer number and title.
+
 ## Models, reasoning effort and saved sessions
 
 Inside the chat, press a key in Normal mode or run the corresponding command
@@ -191,7 +237,7 @@ select. A dot marks the current choice.
 | --- | --- | --- |
 | **m** | `:CodexModel` | Choose a model from the connected Codex server |
 | **e** | `:CodexEffort` | Choose a reasoning effort supported by that model |
-| **s** | `:CodexSessions` | Search and resume saved conversations for this directory |
+| **s** | `:CodexSessions` | Focus an open chat or resume a saved chat for this directory |
 | **n** | `:CodexNew` | Start a fresh thread using the configured defaults |
 
 Use `/model`, `/effort`, `/sessions` and `/new` for the same pickers
@@ -199,9 +245,13 @@ and actions from the composer.
 
 | Chat key | Composer | Ex command | Effect |
 | --- | --- | --- | --- |
-| `f` | `/fork` | `:CodexFork` | Branch from the current tip |
+| `f` | `/fork` | `:CodexFork` | Branch from the latest completed turn |
+| `gF` | `/fork here` | `:CodexFork here` | Branch through the reply under the cursor |
 | | `/fork pick` | `:CodexFork pick` | Branch through a chosen completed turn |
 | `b` | `/branches` | `:CodexBranches` | Browse the conversation tree |
+| `gS` | `/side [question]` | `:CodexSide` | Start a side chat from the latest completed turn |
+| `S` | `/sides` | `:CodexSides` | Browse this chat's side chats |
+| `gP` | `/parent` | `:CodexParent` | Focus or reopen the parent |
 | | `/rename My title` | `:CodexRename` | Rename the current thread |
 | | `/status` | `:CodexStatus` | Inspect ID, policy and token counts |
 | | `/limits` | `:CodexLimits` | Inspect account limits and resets |
@@ -221,8 +271,8 @@ uses the new model's default. These controls never edit `~/.codex/config.toml`.
 ### Continue a conversation across Neovim and the CLI
 
 Open Neovim in the same working directory and run `:CodexSessions`. The
-picker shows non-archived interactive sessions from the current Codex account
-on this host, newest first. Search by title, date, source or short ID. Select
+picker shows open conversations first, then saved interactive sessions from
+the current Codex account on this host. Search by title, date, source or short ID. Select
 a session to restore its messages, math and local image previews, then press
 **i** to continue. You can quote a restored answer with Visual **Enter**.
 Quotes and notes in the transcript stay with their original messages.
@@ -239,10 +289,10 @@ its full ID. After the turn finishes, use `codex resume <thread-id>` from
 the same directory and Codex home. Finish in one client before switching
 to the other. Open chats do not live-sync across clients.
 
-Before switching or starting a session, finish or interrupt the current turn,
-then send or clear your draft and attachments. If a history request fails,
-the previous conversation stays open. Use `:CodexReset` to explicitly
-discard local state and restart a disconnected server.
+Before CLI handoff, finish or interrupt the current turn, then send or clear
+your draft and attachments. If a history request fails, the previous
+conversation stays open. Use `:CodexReset` to discard the current chat's
+local state and start a new thread.
 
 ### Existing manuscript commands
 
@@ -252,7 +302,7 @@ in an unsaved buffer, explicitly run `:CodexRevise` on a file selection.
 Only this command requests a structured, read-only proposal. Review the
 wording, then use `:CodexApply` for one undoable buffer edit or
 `:CodexDismiss` to discard it. Run `:CodexDismiss` again to release the
-highlight before switching sessions. Applying fails if the original text
+highlight before CLI handoff. Applying fails if the original text
 changed or its buffer closed. Ordinary chat never resends the highlighted
 passage automatically.
 
@@ -277,10 +327,12 @@ In the transcript, **Ctrl-C** interrupts generation and **q** hides the chat.
 Scroll up to read history and press **G** to follow the latest reply.
 Use `:ls` and `:buffer` or a buffer picker to find the listed `codex://` buffer.
 
-Each directory has one active thread in this Neovim process. Hiding the window
-leaves the session running. Unloading/deleting its buffer or exiting Neovim
-stops its server. There is no automatic resume after restart. Resetting
-the local view does not delete history stored by Codex.
+**q** hides the window and leaves the chat running. Use **`:bd`** in the
+transcript to close its local session and discard its draft and attachments.
+Other conversation buffers stay open. Chats in one directory share an
+app-server process, which exits when the last chat closes. Saved Codex
+history survives closing or resetting a buffer. Use **s** to resume after
+restarting Neovim.
 
 ### Rich replies
 
@@ -359,6 +411,7 @@ Node dependencies. No model account or graphics terminal is needed.
 ```sh
 nvim --headless -u NONE -i NONE -l tests/run.lua
 nvim --headless -u NONE -i NONE -l tests/quotes.lua
+nvim --headless -u NONE -i NONE -l tests/chats.lua
 nvim --headless -u NONE -i NONE -l tests/passage.lua
 nvim --headless -u NONE -i NONE -l tests/controls.lua
 nvim --headless -u NONE -i NONE -l tests/native.lua

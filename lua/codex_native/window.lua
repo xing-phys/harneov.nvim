@@ -35,8 +35,7 @@ function M.resize(view)
   end
 end
 
-function M.hide(view)
-  local win = view.win
+function M.remember(view, win)
   if not owns(win, view.buf) then
     return
   end
@@ -44,6 +43,14 @@ function M.hide(view)
   if view.cursor[1] == api.nvim_buf_line_count(view.buf) then
     view.cursor = nil
   end
+end
+
+function M.hide(view)
+  local win = view.win
+  if not owns(win, view.buf) then
+    return
+  end
+  M.remember(view, win)
   if view.layout == "buffer" and view.previous and api.nvim_buf_is_valid(view.previous) then
     api.nvim_win_set_buf(win, view.previous)
   elseif not pcall(api.nvim_win_hide, win) then
@@ -72,14 +79,25 @@ function M.show(view, layout)
   local win
   if layout == "buffer" then
     win = api.nvim_get_current_win()
+    view.win = win
     view.previous = api.nvim_get_current_buf()
     api.nvim_win_set_buf(win, buf)
   elseif layout == "float" then
     win = float(buf, false)
   else
-    win = api.nvim_open_win(buf, true, { split = layout == "vsplit" and "right" or "below" })
+    local config = { split = layout == "vsplit" and "right" or "below" }
+    if api.nvim_win_get_config(0).relative ~= "" then
+      config.win = -1
+    end
+    win = api.nvim_open_win(buf, true, config)
   end
   view.layout, view.win = layout, win
+  M.configure(view, win)
+  api.nvim_win_set_cursor(win, view.cursor or { api.nvim_buf_line_count(buf), 0 })
+  view.cursor = nil
+end
+
+function M.configure(view, win)
   local wo = vim.wo[win][0]
   if view.winbar then
     wo.winbar = view.winbar
@@ -88,7 +106,36 @@ function M.show(view, layout)
   wo.wrap, wo.linebreak, wo.breakindent = true, true, true
   wo.foldenable, wo.spell, wo.cursorline = false, false, false
   wo.conceallevel, wo.concealcursor = 2, "nc"
-  api.nvim_win_set_cursor(win, view.cursor or { api.nvim_buf_line_count(buf), 0 })
+end
+
+-- Use the same pane for a different chat, preserving the original source
+-- buffer for q. A side conversation opens beside its parent.
+function M.visit(view, from, beside)
+  if owns(from.input, from.draft) then
+    vim.cmd.stopinsert()
+    api.nvim_win_close(from.input, true)
+  end
+  if vim.fn.win_findbuf(view.buf)[1] then
+    return M.show(view)
+  end
+  local win = from.win
+  if not owns(win, from.buf) then
+    return M.show(view)
+  end
+  api.nvim_set_current_win(win)
+  if beside and api.nvim_win_get_config(win).relative == "" then
+    local layout = api.nvim_win_get_width(win) >= 90 and "vsplit" or "split"
+    if pcall(M.show, view, layout) then
+      return
+    end
+  end
+  M.remember(from, win)
+  view.previous, view.layout = from.previous, from.layout
+  from.win = nil
+  view.win = win
+  api.nvim_win_set_buf(win, view.buf)
+  M.configure(view, win)
+  api.nvim_win_set_cursor(win, view.cursor or { api.nvim_buf_line_count(view.buf), 0 })
   view.cursor = nil
 end
 
@@ -110,6 +157,7 @@ function M.compose(session, revise)
     vim.bo[buf].bufhidden = "hide"
     vim.bo[buf].filetype = "codex_input"
     vim.b[buf].codex_cwd = session.cwd
+    vim.b[buf].codex_buffer = view.buf
     local function close()
       vim.cmd.stopinsert()
       if owns(view.input, buf) then

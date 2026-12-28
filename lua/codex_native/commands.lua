@@ -28,7 +28,9 @@ local function status(s)
     ) == "string" and s.initial_policy.approvalPolicy or "configured"),
     "Session     " .. s.view.state,
   }
-  if s.parent then
+  if s.owner then
+    table.insert(rows, "Side chat of " .. s.owner)
+  elseif s.parent then
     table.insert(rows, "Forked from " .. s.parent)
   end
   local usage = s.usage
@@ -159,13 +161,66 @@ local function permission(s, arg)
   ui.warn("Use /permissions default, read or ask.")
 end
 
+local function branch(s, spec)
+  if spec.side and s.history_mode ~= "paginated" then
+    return ui.warn(
+      "Codex requires paginated history for attached chats. This older session supports /fork."
+    )
+  end
+  if s.busy and not spec.last_turn then
+    if not s.turn then
+      return ui.warn("Wait for the turn to start or select an earlier reply.")
+    end
+    spec.before_turn = s.turn
+  end
+  spec.fork = true
+  return require("codex_native").navigate(s, { id = s.thread, historyMode = s.history_mode }, spec)
+end
+
+function M.from_reply(s, action, quote, prompt)
+  if not s.thread or s.cli or s.switching or s.client.closed then
+    return ui.warn("Wait for a connected conversation.")
+  end
+  local first = quote and quote.row or vim.api.nvim_win_get_cursor(0)[1] - 1
+  local message = s.view:message_at(first, quote and quote.stop)
+  if not message or message.label ~= "Codex" or not message.turn or message.turn == s.turn then
+    return ui.warn("Choose text within one completed Codex reply.")
+  end
+  return branch(s, {
+    side = action == "side",
+    last_turn = message.turn,
+    quote = quote,
+    prompt = prompt,
+  })
+end
+
+local function parent(s)
+  local id = s.owner or s.parent
+  if not id then
+    return ui.warn("This conversation has no parent.")
+  end
+  local native = require("codex_native")
+  if native.find(s.cwd, id) then
+    return native.navigate(s, { id = id })
+  end
+  ui.request(s, "thread/read", { threadId = id, includeTurns = false }, function(result)
+    local thread = result.thread
+    if not thread or thread.id ~= id or thread.cwd ~= s.cwd then
+      return ui.warn("Parent conversation unavailable in this project.")
+    end
+    native.navigate(s, thread)
+  end)
+end
+
 local function fork(s, arg)
-  local current = { id = s.thread, historyMode = s.history_mode }
   if arg == "" then
-    return s:switch(current, true)
+    return branch(s, {})
+  end
+  if arg == "here" then
+    return M.from_reply(s, "fork")
   end
   if arg ~= "pick" then
-    return ui.warn("Use /fork or /fork pick.")
+    return ui.warn("Use /fork, /fork here or /fork pick.")
   end
   local choices = {}
   local function page(cursor)
@@ -205,7 +260,7 @@ local function fork(s, arg)
           "Fork through turn",
           choices,
           ui.scoped(s, function(c)
-            s:switch(current, c.id)
+            branch(s, { last_turn = c.id })
           end)
         )
       end
@@ -219,10 +274,7 @@ local function rename(s, arg)
     if not name or vim.trim(name) == "" then
       return
     end
-    ui.request(s, "thread/name/set", { threadId = s.thread, name = vim.trim(name) }, function()
-      s.name = vim.trim(name)
-      vim.notify("Renamed conversation to " .. s.name)
-    end)
+    s:rename(vim.trim(name))
   end
   if arg ~= "" then
     return set(arg)
@@ -262,7 +314,14 @@ end
 
 local handlers = {
   menu = menu,
+  new = function(s, arg)
+    return require("codex_native").new(s, arg)
+  end,
   fork = fork,
+  parent = parent,
+  side = function(s, arg)
+    return branch(s, { side = true, prompt = arg })
+  end,
   rename = rename,
   status = status,
   skills = skills,
@@ -282,7 +341,7 @@ local handlers = {
     s:interrupt()
   end,
 }
-for _, key in ipairs({ "model", "effort", "sessions", "new", "branches" }) do
+for _, key in ipairs({ "model", "effort", "sessions", "branches", "sides" }) do
   handlers[key] = function(s)
     controls.open(s, key)
   end
@@ -320,10 +379,10 @@ local idle = {
   permissions = true,
   compact = true,
   review = true,
-  fork = true,
   cli = true,
 }
 local local_action = {
+  new = true,
   attach = true,
   buffer = true,
   buffers = true,

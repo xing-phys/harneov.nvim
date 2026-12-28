@@ -97,45 +97,68 @@ local function tree(threads)
   return sorted
 end
 
-local function thread_picker(session, threads, valid, branches)
-  if branches then
+local function thread_picker(session, rows, valid, action)
+  local native = require("codex_native")
+  local sides = action == "sides"
+  local owner = sides and session.thread or nil
+  local threads, seen = {}, {}
+  -- Empty local threads may not yet be in the server's saved session list.
+  for _, s in ipairs(native.live(session.cwd, owner)) do
+    table.insert(
+      threads,
+      { id = s.thread, name = s.name, forkedFromId = s.parent, buf = s.view.buf, busy = s.busy }
+    )
+    seen[s.thread] = true
+  end
+  for _, t in ipairs(rows) do
+    if t.attachedToThreadId == owner and not seen[t.id] and t.cwd == session.cwd and not t.ephemeral then
+      table.insert(threads, t)
+      seen[t.id] = true
+    end
+  end
+  if action == "branches" then
     threads = tree(threads)
   end
   local choices = {}
   for _, thread in ipairs(threads) do
-    if thread.cwd == session.cwd and not thread.ephemeral then
-      local date = os.date("%Y-%m-%d %H:%M", thread.updatedAt or thread.createdAt or 0)
-      local source = thread.source == "cli" and "CLI" or "Codex"
-      local indent = string.rep("  ", thread.depth or 0) .. (thread.forkedFromId and "↳ " or "")
-      local text = ("%s%s  %s  %s  %s"):format(
-        indent,
-        date,
-        source,
-        thread.id:sub(-6),
-        history.title(thread)
-      )
-      table.insert(choices, { label = marked(thread.id == session.thread, text), thread = thread })
-    end
+    local date = thread.buf and ("#%d  %s"):format(thread.buf, thread.busy and "Working" or "Open")
+      or os.date("%Y-%m-%d %H:%M", thread.updatedAt or thread.createdAt or 0)
+    local source = thread.source == "cli" and "CLI" or "Codex"
+    local indent = string.rep("  ", thread.depth or 0)
+      .. (thread.forkedFromId and not sides and "↳ " or "")
+    local text = ("%s%s  %s  %s  %s"):format(
+      indent,
+      date,
+      source,
+      thread.id:sub(-6),
+      history.title(thread)
+    )
+    table.insert(choices, { label = marked(thread.id == session.thread, text), thread = thread })
   end
   if #choices == 0 then
-    return warn("No saved Codex sessions in " .. session.cwd)
+    return warn(
+      sides and "No side chats yet. Use gS to start one." or "No saved Codex sessions in " .. session.cwd
+    )
   end
   pick(
-    (branches and "Codex branches · " or "Codex sessions · ") .. vim.fs.basename(session.cwd),
+    sides and ("Side chats · " .. session.name)
+      or (action == "branches" and "Codex branches · " or "Codex sessions · ")
+        .. vim.fs.basename(session.cwd),
     choices,
     function(choice)
       if valid() and choice.thread.id ~= session.thread then
-        session:switch(choice.thread)
+        native.navigate(session, choice.thread, { beside = sides })
       end
     end
   )
 end
 
 function M.open(session, action)
+  local threads = action == "sessions" or action == "branches" or action == "sides"
   if session.client.closed then
     return warn("Codex disconnected. Use :CodexReset.")
   end
-  if session.busy or session.switching then
+  if (session.busy and not threads) or session.switching then
     return warn("Wait for Codex to finish first.")
   end
   if not session.thread then
@@ -144,9 +167,6 @@ function M.open(session, action)
     end
     return
   end
-  if action == "new" then
-    return session:switch()
-  end
 
   -- Ignore late results after another picker, thread switch, or buffer close.
   local token = {}
@@ -154,15 +174,18 @@ function M.open(session, action)
   local function valid()
     return session.picker == token
       and not session.client.closed
-      and not session.busy
+      and (threads or not session.busy)
       and not session.switching
   end
-  local threads = action == "sessions" or action == "branches"
   local params = { limit = 100 }
   if threads then
     params.cwd = session.cwd
     params.sortKey = "updated_at"
-    params.sourceKinds = { "cli", "vscode", "appServer" }
+    if action == "sides" then
+      params.attachedToThreadId = session.thread
+    else
+      params.sourceKinds = { "cli", "vscode", "appServer" }
+    end
     params.currentAccountOnly = true
   end
   local rows = {}
@@ -180,7 +203,7 @@ function M.open(session, action)
         return page(result.nextCursor)
       end
       if threads then
-        return thread_picker(session, rows, valid, action == "branches")
+        return thread_picker(session, rows, valid, action)
       end
       model_picker(session, rows, action == "effort", valid)
     end)

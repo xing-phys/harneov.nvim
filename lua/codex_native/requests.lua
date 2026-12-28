@@ -1,6 +1,6 @@
 local M = {}
 
-local function ask(questions, reply)
+local function ask(questions, reply, title)
   local answers = vim.empty_dict()
   local function next_question(index)
     local q = questions[index]
@@ -14,7 +14,7 @@ local function ask(questions, reply)
       answers[q.id] = { answers = { value } }
       next_question(index + 1)
     end
-    local prompt = q.question .. " "
+    local prompt = title .. " · " .. q.question .. " "
     if q.isSecret then
       return reply(nil, { code = -32602, message = "Secret input is unsupported in this client" })
     end
@@ -44,12 +44,17 @@ function M.handle(session, method, params, reply)
   if params.threadId and params.threadId ~= session.thread then
     return reply(nil, { code = -32602, message = "Unknown thread" })
   end
+  local title = ("Codex #%d · %s"):format(
+    session.view.buf,
+    vim.fn.strcharpart(session.name or "", 0, 60)
+  )
   if method == "item/tool/requestUserInput" then
-    return ask(params.questions, reply)
+    return ask(params.questions, reply, title)
   end
   if method == "item/permissions/requestApproval" then
     if not session:readonly() and params.permissions and next(params.permissions) then
       local details = table.concat({
+        title,
         "Codex requests additional permissions for this turn",
         params.cwd or session.cwd,
         params.reason or "",
@@ -91,6 +96,7 @@ function M.handle(session, method, params, reply)
     return reply({ decision = "decline" })
   end
   local prompt = table.concat({
+    title,
     command and "Codex asks to run a command" or "Codex asks to apply file changes",
     params.cwd or session.cwd,
     params.reason or "",
