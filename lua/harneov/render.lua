@@ -14,6 +14,9 @@ function M.attach(view)
     local math = require("math-conceal")
     local runtime = require("math-conceal.nvim")
     local renderers = math.opts.image.renderers
+    -- Unicode conceal parses LaTeX queries. Image rendering uses Markdown
+    -- and can still work while the optional LaTeX parser is being installed.
+    local ok_latex, latex = pcall(ts.language.add, "latex")
     return runtime.attach(buf, {
       owner = "harneov",
       mode = "presentation",
@@ -24,7 +27,7 @@ function M.attach(view)
         path = vim.fs.joinpath(view.cwd, "harneov.md"),
         renderer = renderers.harneov and "harneov" or "markdown",
       },
-      surfaces = { unicode = true, image = true },
+      surfaces = { unicode = ok_latex and latex == true, image = true },
     })
   end)
   if ok then

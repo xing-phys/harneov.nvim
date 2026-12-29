@@ -31,7 +31,7 @@ function M.check()
   if ok and math.opts.image.enabled then
     health.ok("math-conceal images enabled")
     local renderers = require("math-conceal.image").config.renderers
-    local spec = renderers.harneov or renderers.markdown or {}
+    local spec = renderers.harneov or math.opts.image.renderers.harneov or renderers.markdown or {}
     if not spec.backslash_math then
       health.warn("Backslash math is disabled. Use the included lazy.lua spec.")
     end

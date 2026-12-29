@@ -30,12 +30,22 @@ return {
   {
     "xing-phys/harneov.nvim",
     version = "v0.3.0",
+    dependencies = {
+      {
+        "pxwg/math-conceal.nvim",
+        version = "0.2.4",
+        build = vim.fn.executable("typst-concealer-service") == 0
+          and "cargo build --release --manifest-path service/Cargo.toml" or false,
+      },
+    },
     opts = { layout = "vsplit", math = true, images = true },
   },
 }
 ```
 
 The bundled [lazy.lua](lazy.lua) supplies the shortcuts and UI dependencies.
+Keep the explicit math-conceal build setting above. It takes precedence over
+lazy.nvim’s automatic LuaRocks detection and uses the bundled Rust service.
 Prepare the tools below before installation, then restart Neovim and run
 `:Lazy install` if needed. Install missing parsers with
 `:TSInstall markdown markdown_inline latex`. Restart after installation
