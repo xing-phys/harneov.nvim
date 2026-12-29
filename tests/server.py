@@ -319,6 +319,19 @@ for line in sys.stdin:
             passage_policy.discard(thread)
         if prompt == "wait":
             continue
+        if prompt in ("ask color", "ask several", "ask then finish"):
+            questions = [dict(title="Which color?", options=["Red", "Blue"])]
+            if prompt == "ask several":
+                questions.append(dict(title="Why?", options=None))
+            item = dict(type="agentMessage", id="q"+str(turn), delivery="async",
+                        text="Which color?\n- Red\n- Blue", questions=questions)
+            event("item/started", turnId=str(turn), item=item)
+            event("item/completed", turnId=str(turn), item=item)
+            event("turn/plan/updated", turnId=str(turn),
+                  plan=[dict(step="Continued while pending", status="completed")])
+            if prompt == "ask then finish":
+                answer("Done before reply.")
+            continue
         if prompt == "approval":
             emit(id=1, method="item/commandExecution/requestApproval",
                  params=dict(threadId=thread, itemId="cmd", command="echo example"))

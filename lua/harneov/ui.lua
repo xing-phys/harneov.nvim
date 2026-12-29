@@ -58,8 +58,9 @@ function M.panel(s, title, lines, opts)
   vim.bo[buf].undolevels = -1
   vim.b[buf].harneov_cwd = s.cwd
   vim.b[buf].harneov_buffer = s.view.buf
-  local width = math.max(1, math.min(vim.o.columns - 4, 116))
-  local height = math.max(1, math.min(vim.o.lines - 5, math.max(8, math.floor(vim.o.lines * 0.72))))
+  local width = math.max(1, math.min(vim.o.columns - 4, opts.width or 116))
+  local height =
+    math.max(1, math.min(vim.o.lines - 5, opts.height or math.max(8, math.floor(vim.o.lines * 0.72))))
   local win = api.nvim_open_win(buf, true, {
     relative = "editor",
     width = width,

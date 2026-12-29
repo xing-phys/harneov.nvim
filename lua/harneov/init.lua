@@ -67,6 +67,7 @@ end
 
 local function dispose(session)
   local view = session.view
+  require("harneov.questions").clear(session)
   sessions[view.buf] = nil
   if session.client then
     session.client:close()
@@ -148,6 +149,7 @@ local function create(root, source)
     t = "tools",
     d = "diff",
     p = "steps",
+    a = "answer",
     f = "fork",
     b = "branches",
     S = "sides",

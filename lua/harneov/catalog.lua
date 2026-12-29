@@ -29,6 +29,7 @@ return {
   Tools = "Inspect commands, output and public summaries",
   Agents = "Monitor agent activity",
   Steer = "Send guidance during a running turn",
+  Answer = "Answer pending Codex questions",
   Stop = "Interrupt the current turn",
   Review = "Review uncommitted changes or give instructions",
   Diff = "Inspect the latest turn patch",

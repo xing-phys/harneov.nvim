@@ -50,6 +50,7 @@ Use a plain filename with Tab to complete the path without attaching it.
 CHAT                                                         *harneov-chat*
 
   i / Enter         Compose a prompt
+  a                 Answer pending questions (/answer or :HarneovAnswer)
   m / e             Select model / reasoning effort
   n / s             New / resume conversation
   t / d / p         Inspect activity / patch / plan
@@ -61,6 +62,10 @@ CHAT                                                         *harneov-chat*
   G                 Follow the latest reply
   CTRL-C            Interrupt the current turn
   q                 Hide the chat and keep the session running
+
+For asynchronous questions, use j/k and Enter to choose or Other… to type
+an answer. Esc defers the question. Press a to return. If the turn finishes
+first, the picker shows Follow-up and the answer starts a new turn.
 
 Select text in chat and press Enter to quote it. Visual gS, S and gF send
 the selection to a new side chat, existing side chat or fork respectively.

@@ -320,6 +320,7 @@ end
 
 local handlers = {
   menu = menu,
+  answer = require("harneov.questions").open,
   new = function(s, arg)
     return require("harneov").new(s, arg)
   end,

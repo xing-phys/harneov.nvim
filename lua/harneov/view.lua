@@ -49,7 +49,7 @@ end
 
 -- Use a buffer-local window bar so the model stays visible while scrolling.
 -- Escape statusline directives in model names supplied by the server.
-function View:bar(model, effort, remaining, id, mode, policy)
+function View:bar(model, effort, remaining, id, mode, policy, pending)
   local info = { model or "Default model", effort or "auto" }
   if mode == "plan" then
     table.insert(info, 1, "PLAN")
@@ -59,6 +59,9 @@ function View:bar(model, effort, remaining, id, mode, policy)
   end
   if remaining then
     table.insert(info, ("~%d%% context left"):format(remaining))
+  end
+  if pending then
+    table.insert(info, 1, "Question pending · a to answer")
   end
   self.winbar = " "
     .. table.concat(info, "  ·  "):gsub("%%", "%%%%"):gsub("%c", " ")

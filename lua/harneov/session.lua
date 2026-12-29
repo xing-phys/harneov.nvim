@@ -4,10 +4,12 @@ local history = require("harneov.history")
 local activity = require("harneov.activity")
 local context = require("harneov.context")
 local ui = require("harneov.ui")
+local questions = require("harneov.questions")
 local Session = {}
 Session.__index = Session
 
 function Session:failed(message)
+  questions.clear(self)
   self.busy, self.turn, self.queued, self.switching, self.cli = false, nil, nil, false, nil
   self.revising, self.replacement, self.operation, self.items = nil, nil, nil, {}
   self.view:finish()
@@ -17,7 +19,15 @@ function Session:failed(message)
 end
 
 function Session:update_bar()
-  self.view:bar(self.model, self.effort, self.remaining, self.thread, self.mode, self.policy)
+  self.view:bar(
+    self.model,
+    self.effort,
+    self.remaining,
+    self.thread,
+    self.mode,
+    self.policy,
+    self.questions
+  )
 end
 
 function Session:set_name(name)
@@ -33,6 +43,7 @@ function Session:rename(name)
 end
 
 function Session:adopt(result)
+  questions.clear(self)
   local t = result.thread
   self.thread = t.id
   self.history_mode = t.historyMode
@@ -68,7 +79,10 @@ function Session:can_handoff()
     return
   end
   if view.passage then
-    return vim.notify("Use :HarneovDismiss to detach the passage before CLI handoff.", vim.log.levels.WARN)
+    return vim.notify(
+      "Use :HarneovDismiss to detach the passage before CLI handoff.",
+      vim.log.levels.WARN
+    )
   end
   if view.draft and vim.api.nvim_buf_is_valid(view.draft) then
     local draft = table.concat(vim.api.nvim_buf_get_lines(view.draft, 0, -1, false), "\n")
@@ -224,6 +238,15 @@ function Session:begin()
   end)
 end
 
+function Session:submit(input)
+  self.picker = nil
+  self.busy, self.queued, self.stopping = true, input, false
+  if self.thread then
+    self:begin()
+  end
+  return true
+end
+
 function Session:send(text, revise)
   if self.switching or self.cli then
     return false
@@ -278,12 +301,7 @@ function Session:send(text, revise)
   if #quotes > 0 then
     self.view:latest()
   end
-  self.picker = nil
-  self.busy, self.queued, self.stopping = true, input, false
-  if self.thread then
-    self:begin()
-  end
-  return true
+  return self:submit(input)
 end
 
 function Session:interrupt()
@@ -296,6 +314,7 @@ function Session:interrupt()
     return
   end
   self.stopping = true
+  questions.clear(self)
   self.view:status("Stopping…")
   if not self.turn then
     return
@@ -321,6 +340,7 @@ function Session:readonly()
 end
 
 function Session:reset_turn()
+  questions.clear(self)
   self.review, self.last_answer = nil, nil
   self.turn_start = #self.order + 1
   self.diff, self.plan, self.explanation, self.items, self.steers = nil, {}, nil, {}, {}
@@ -363,7 +383,7 @@ function Session:operation_start(kind, instructions)
   end)
 end
 
-function Session:steer(text)
+function Session:steer(text, done)
   if not self.turn or self.stopping or self.operation or self.revising then
     return ui.warn("Steering requires an active general chat turn.")
   end
@@ -371,16 +391,26 @@ function Session:steer(text)
     return ui.warn("Use /steer followed by guidance.")
   end
   local turn = self.turn
-  ui.request(self, "turn/steer", {
-    threadId = self.thread,
-    expectedTurnId = turn,
-    input = { { type = "text", text = text, text_elements = {} } },
-  }, function()
-    if self.turn == turn then
-      table.insert(self.steers, text)
-      self.view:status("Guidance received")
-    end
-  end)
+  self.client:request(
+    "turn/steer",
+    {
+      threadId = self.thread,
+      expectedTurnId = turn,
+      input = { { type = "text", text = text, text_elements = {} } },
+    },
+    ui.scoped(self, function(_, err)
+      if done then
+        done(err)
+      end
+      if err then
+        return ui.warn("turn/steer · " .. err)
+      end
+      if self.turn == turn then
+        table.insert(self.steers, text)
+        self.view:status("Guidance received")
+      end
+    end)
+  )
 end
 
 function Session:event(method, p)
@@ -449,6 +479,15 @@ function Session:event(method, p)
     elseif item.type == "agentMessage" or item.type == "plan" then
       self.last_answer = item.text
       view:complete(item.id, item.text, id or self.turn)
+      if
+        item.type == "agentMessage"
+        and item.questions
+        and #item.questions > 0
+        and not self.operation
+        and not self.stopping
+      then
+        questions.receive(self, item)
+      end
     elseif item.type == "exitedReviewMode" and item.review then
       self.review = item.review
     elseif item.type == "contextCompaction" then
@@ -474,8 +513,10 @@ function Session:event(method, p)
     if p.turn.status == "failed" then
       self:failed(p.turn.error and p.turn.error.message or "Turn failed")
     elseif p.turn.status == "interrupted" or self.stopping then
+      questions.clear(self)
       view:status("Stopped")
     else
+      questions.refresh(self)
       if self.revising and p.turn.status == "completed" then
         view.passage:preview(view, self.replacement)
       end

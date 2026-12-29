@@ -265,6 +265,7 @@ type. Actual image support varies by model.
 | | `/default [request]` | `:HarneovDefault` | Leave Plan mode |
 | `p` | `/steps` | `:HarneovSteps` | Watch the reported checklist |
 | | `/steer guidance` | `:HarneovSteer` | Guide a running general turn |
+| `a` | `/answer` | `:HarneovAnswer` | Answer pending Codex questions |
 | `Ctrl-C` | `/stop` | `:HarneovStop` | Interrupt |
 | `t` | `/tools` | `:HarneovTools` | Inspect activity and output |
 | | `/agents` | `:HarneovAgents` | Monitor child agents |
@@ -283,6 +284,23 @@ of tool output. Only public reasoning summaries are shown. In Agents press
 relative to HEAD, including your own unsaved work. Clean buffers with
 `autoread` follow reported patches. Modified buffers are never forcibly
 reloaded.
+
+### Answering questions during a turn
+
+When Codex sends a structured asynchronous question, a floating picker opens
+if you're in Normal mode in that chat. If you're editing elsewhere, Harneov
+shows a notification and marks the chat's window bar. Codex can keep working.
+
+Use **j/k** and **Enter** to choose, or select **Other…** to type an answer.
+Questions without choices open a text box directly. Press **Esc** to defer
+and **a** in the chat to return. For a group of questions, Harneov keeps
+confirmed answers locally until you confirm the last one.
+
+Answers guide the active turn. If it finishes first, the picker shows
+**Follow-up** and submitting starts a new turn in the same chat. Queued
+attachments and drafts stay separate. Interrupting the turn, starting a
+different prompt or closing the chat buffer clears pending questions.
+Ordinary questions written as prose stay in the transcript.
 
 ## Conversations as buffers
 
@@ -526,6 +544,7 @@ nvim --headless -u NONE -i NONE -l tests/quotes.lua
 nvim --headless -u NONE -i NONE -l tests/chats.lua
 nvim --headless -u NONE -i NONE -l tests/passage.lua
 nvim --headless -u NONE -i NONE -l tests/controls.lua
+nvim --headless -u NONE -i NONE -l tests/questions.lua
 nvim --headless -u NONE -i NONE -l tests/native.lua
 nvim --headless -u NONE -i NONE -l tests/render.lua
 nvim --headless -u NONE -i NONE -l tests/rich.lua
