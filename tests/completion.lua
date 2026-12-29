@@ -14,7 +14,13 @@ request("ui_attach", 90, 25, { rgb = true })
 request("exec_lua", [[
   local cwd, root = ...
   vim.opt.rtp:prepend(cwd)
-  require("codex_native.completion").setup(vim.api.nvim_get_current_buf(), root)
+  require("codex_native.window").compose({
+    cwd = root,
+    attachments = {},
+    view = { buf = vim.api.nvim_get_current_buf(), status = function() end },
+  })
+  local layer = vim.api.nvim_win_get_config(0).zindex
+  assert(layer > 55 and layer < 65, "composer must sit between chat and Noice popupmenu")
 ]], { vim.fn.getcwd(), root })
 
 local function type_and_check(keys, line, popup)
@@ -24,7 +30,7 @@ local function type_and_check(keys, line, popup)
   end, 10), keys .. " got " .. request("get_current_line") .. " " .. request("eval", "execute('messages')"))
 end
 
-type_and_check("iRead @", "Read @", 1)
+type_and_check("Read @", "Read @", 1)
 type_and_check("no", "Read @no", 1)
 type_and_check("<Tab>", "Read @note.typ", 0)
 type_and_check(" and no", "Read @note.typ and no", 0)

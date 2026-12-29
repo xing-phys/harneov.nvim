@@ -17,7 +17,8 @@ end
 
 local function float(buf, input)
   local config = geometry(input)
-  config.style, config.border, config.zindex = "minimal", "rounded", input and 65 or 55
+  -- Keep the composer above the chat (55) and below Noice popupmenu (65).
+  config.style, config.border, config.zindex = "minimal", "rounded", input and 60 or 55
   config.title = input and " Ask Codex " or " Codex "
   return api.nvim_open_win(buf, true, config)
 end
