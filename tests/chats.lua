@@ -3,6 +3,12 @@ local api = vim.api
 local root = vim.fn.getcwd()
 vim.opt.rtp:prepend(root)
 vim.cmd.runtime("plugin/codex_math.lua")
+vim.g.mapleader = " "
+for _, key in ipairs(dofile(root .. "/lazy.lua")[1].keys) do
+  if key.mode == "x" then
+    vim.keymap.set("x", key[1], key[2], { silent = true })
+  end
+end
 local codex = require("codex_native")
 codex.setup({
   cmd = { "python3", root .. "/tests/server.py" },
@@ -86,9 +92,36 @@ assert(codex.current() == side)
 vim.cmd("normal gP")
 api.nvim_buf_delete(side.view.buf, { force = true })
 assert(side.client.closed and not main.client.closed)
-pick("CodexSides", id)
+pick("normal " .. row .. "G03wveS", id)
 side = changed(main)
 assert(side.thread == id and side.owner == main.thread and text(side):find("side question"))
+
+assert(api.nvim_get_current_buf() == side.view.draft and side.attachments[1].body == "early")
+api.nvim_buf_set_lines(side.view.draft, 0, -1, false, { "keep this draft" })
+vim.cmd("normal q")
+vim.cmd("normal gP")
+
+-- File selections go through the last focused parent, even with its side open.
+local file = api.nvim_create_buf(true, false)
+api.nvim_buf_set_lines(file, 0, -1, false, { "selected remainder" })
+api.nvim_set_current_buf(file)
+pick("normal 0ve aS", id)
+wait(function()
+  return api.nvim_get_current_buf() == side.view.draft
+end)
+assert(side.attachments[2].body == "selected" and #main.attachments == 0)
+assert(api.nvim_get_current_line() == "keep this draft")
+vim.cmd("normal q")
+vim.cmd("normal gP")
+api.nvim_set_current_buf(file)
+vim.cmd("normal 0wve as")
+local another = changed(main)
+assert(another.owner == main.thread and another.thread ~= id)
+assert(another.attachments[1].body == "remainder" and #main.attachments == 0)
+vim.cmd("normal q")
+vim.cmd("normal gP")
+pick("CodexSides", id)
+assert(codex.current() == side)
 
 -- Return to a parent even when its local buffer was deleted.
 api.nvim_buf_delete(main.view.buf, { force = true })

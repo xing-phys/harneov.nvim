@@ -14,6 +14,8 @@ return {
     keys = {
       { "<leader>ac", "<cmd>Codex<CR>", desc = "Open Codex" },
       { "<leader>am", "<cmd>CodexMenu<CR>", desc = "Codex actions" },
+      { "<leader>as", ":CodexSide<CR>", mode = "x", silent = true, desc = "Quote in new side chat" },
+      { "<leader>aS", ":CodexSides<CR>", mode = "x", silent = true, desc = "Quote in existing side chat" },
       { "<leader>aq", ":CodexAsk<CR>", mode = "x", silent = true, desc = "Ask Codex about selection" },
     },
     opts = { layout = "vsplit" },

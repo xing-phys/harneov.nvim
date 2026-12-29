@@ -182,8 +182,14 @@ function M.from_reply(s, action, quote, prompt)
     return ui.warn("Wait for a connected conversation.")
   end
   local first = quote and quote.row or vim.api.nvim_win_get_cursor(0)[1] - 1
-  local message = s.view:message_at(first, quote and quote.stop)
+  local message
+  if not quote or quote.buf == s.view.buf then
+    message = s.view:message_at(first, quote and quote.stop)
+  end
   if not message or message.label ~= "Codex" or not message.turn or message.turn == s.turn then
+    if action == "side" and quote then
+      return branch(s, { side = true, quote = quote, prompt = prompt })
+    end
     return ui.warn("Choose text within one completed Codex reply.")
   end
   return branch(s, {

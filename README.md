@@ -24,7 +24,8 @@ and commands still work. Visual **Space a q** now opens ordinary chat.
 | Search native actions | `Space a m` or `?` in chat | `:CodexMenu` |
 | Ask with selected text from a file or chat | Visual `Space a q` | `:CodexAsk` |
 | Quote an earlier reply in chat | Visual `Enter` | `:CodexAsk` |
-| Ask about a selection in a side chat | Visual `gS` in chat | `:CodexSide` |
+| Quote in a new side chat | Visual `Space a s` or `gS` in chat | `:CodexSide` |
+| Quote in an existing side chat | Visual `Space a S` or `S` in chat | `:CodexSides` |
 | Browse this conversation's side chats | `S` in chat | `:CodexSides` |
 | Return to the parent chat | `gP` in chat | `:CodexParent` |
 | Annotate or remove a quote | `Ctrl-G` in the composer | `:CodexContext` |
@@ -115,6 +116,21 @@ Use `//` for a literal leading slash.
    and ask “Do these data support diffusion?” Or select a sentence in an
    earlier answer and ask “Use this explanation to update the final paragraph
    of `paper.typ`.”
+
+With the supplied LazyVim mappings, choose a destination while text is selected.
+
+| Destination | Chat history | File |
+| --- | --- | --- |
+| Current chat | `Enter` or `Space a q` | `Space a q` |
+| New side chat | `gS` or `Space a s` | `Space a s` |
+| Existing side chat | `S` or `Space a S` | `Space a S` |
+
+For file selections, focus the intended parent chat in the same working
+directory before returning to the file. Uppercase **S** opens its side-chat
+picker. Choosing a chat adds the quote to its draft without sending it.
+A new side chat inherits context through the selected completed reply.
+For file selections or text outside a single completed reply, it inherits
+through the latest completed turn.
 
 **Ctrl-G** lets you add a note to an individual quote, edit an existing note,
 or remove an attachment. To collect several quotes, press **Esc** then **q**
@@ -209,6 +225,7 @@ to continue.
 | --- | --- |
 | **Enter** | The current chat, with the selection quoted |
 | **gS** | A side chat owned by this conversation, with the selection quoted |
+| **S** | Choose an existing side chat to receive the quote |
 | **gF** | An independent branch through this reply, with the selection quoted |
 
 A **side chat** inherits context through the chosen reply and displays its

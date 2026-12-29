@@ -97,7 +97,7 @@ local function tree(threads)
   return sorted
 end
 
-local function thread_picker(session, rows, valid, action)
+local function thread_picker(session, rows, valid, action, quote)
   local native = require("codex_native")
   local sides = action == "sides"
   local owner = sides and session.thread or nil
@@ -147,13 +147,13 @@ local function thread_picker(session, rows, valid, action)
     choices,
     function(choice)
       if valid() and choice.thread.id ~= session.thread then
-        native.navigate(session, choice.thread, { beside = sides })
+        native.navigate(session, choice.thread, { beside = sides, quote = quote })
       end
     end
   )
 end
 
-function M.open(session, action)
+function M.open(session, action, quote)
   local threads = action == "sessions" or action == "branches" or action == "sides"
   if session.client.closed then
     return warn("Codex disconnected. Use :CodexReset.")
@@ -163,7 +163,7 @@ function M.open(session, action)
   end
   if not session.thread then
     session.after_connect = function()
-      M.open(session, action)
+      M.open(session, action, quote)
     end
     return
   end
@@ -203,7 +203,7 @@ function M.open(session, action)
         return page(result.nextCursor)
       end
       if threads then
-        return thread_picker(session, rows, valid, action)
+        return thread_picker(session, rows, valid, action, quote)
       end
       model_picker(session, rows, action == "effort", valid)
     end)

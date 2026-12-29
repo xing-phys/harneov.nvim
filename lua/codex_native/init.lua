@@ -163,6 +163,11 @@ local function create(root, source)
   map("gF", function()
     commands.run(session, "fork", "here")
   end, "Branch through this reply")
+  vim.keymap.set("x", "S", ":CodexSides<CR>", {
+    buffer = view.buf,
+    silent = true,
+    desc = "Quote in existing side chat",
+  })
   vim.keymap.set("x", "gS", ":CodexSide<CR>", {
     buffer = view.buf,
     silent = true,
@@ -242,6 +247,9 @@ function M.navigate(from, target, spec)
     end
     if existing ~= from then
       window.visit(existing.view, from.view, spec.beside)
+    end
+    if spec.quote and context.quote(existing, spec.quote) then
+      window.compose(existing)
     end
     return existing
   end
@@ -325,15 +333,26 @@ function M.control(action, arg)
   return commands.run(session, action, arg)
 end
 
-function M.from_reply(action, first, last, arg)
-  local session = sessions[api.nvim_get_current_buf()]
-  if not session then
+function M.route_selection(action, first, last, arg)
+  local session = current()
+  if not session or not session.thread or session.client.closed or session.switching or session.cli then
+    return vim.notify("Open a Codex conversation first.", vim.log.levels.WARN)
+  end
+  local chat = api.nvim_get_current_buf() == session.view.buf
+  if not chat and action == "fork" then
     return vim.notify("Select a reply in a Codex conversation.", vim.log.levels.WARN)
   end
   local quote = Passage.capture(first, last, session.view)
-  if quote then
-    commands.from_reply(session, action, quote, arg)
+  if not quote then
+    return
   end
+  if not chat then
+    window.show(session.view)
+  end
+  if action == "sides" then
+    return require("codex_native.controls").open(session, action, quote)
+  end
+  commands.from_reply(session, action, quote, arg)
 end
 
 function M.selection(first, last)

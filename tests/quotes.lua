@@ -8,7 +8,9 @@ codex.setup({ cmd = { "python3", root .. "/tests/server.py" }, math = false, ima
 vim.g.mapleader = " "
 for _, map in ipairs(dofile("lazy.lua")[1].keys) do
   if map.mode == "x" then
-    assert(map[2] == ":CodexAsk<CR>")
+    if map[1] == "<leader>aq" then
+      assert(map[2] == ":CodexAsk<CR>")
+    end
     vim.keymap.set(map.mode, map[1], map[2], { silent = map.silent })
   end
 end
