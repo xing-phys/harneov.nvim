@@ -150,6 +150,7 @@ local function create(root, source)
     d = "diff",
     p = "steps",
     a = "answer",
+    Q = "queue",
     f = "fork",
     b = "branches",
     S = "sides",

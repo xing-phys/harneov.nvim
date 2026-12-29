@@ -30,6 +30,7 @@ return {
   Agents = "Monitor agent activity",
   Steer = "Send guidance during a running turn",
   Answer = "Answer pending Codex questions",
+  Queue = "Manage pending prompts or queue a follow-up",
   Stop = "Interrupt the current turn",
   Review = "Review uncommitted changes or give instructions",
   Diff = "Inspect the latest turn patch",

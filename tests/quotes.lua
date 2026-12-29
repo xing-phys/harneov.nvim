@@ -177,24 +177,18 @@ vim.cmd("HarneovAsk /default execute")
 ready()
 assert(#sent.input == 1 and sent.sandboxPolicy.type == "workspaceWrite")
 
--- Compose while another turn runs. A refused submit keeps the draft and quote.
+-- Compose while another turn runs. Queue the quote with its own prompt.
 codex.ask("wait")
 assert(vim.wait(4000, function()
   return s.turn
 end))
 vim.cmd("normal " .. older_reply() .. "G0v\r")
 api.nvim_buf_set_lines(draft, 0, -1, true, { "keep this draft" })
-local notify, warning = vim.notify
-vim.notify = function(message)
-  warning = message
-end
 press("<C-s>")
-vim.notify = notify
-assert(warning:find("still working") and #s.attachments == 1 and contents(draft) == "keep this draft")
+assert(#s.queue == 1 and #s.queue[1].quotes == 1)
+assert(#s.attachments == 0 and contents(draft) == "")
 codex.stop()
 ready()
-choose("Clear", "all attachments")
-assert(#s.attachments == 0 and vim.wo[v.input][0].winbar == "" and contents(draft) == "keep this draft")
-vim.cmd("normal q")
+assert(s.queue.paused and s.queue[1].text == "keep this draft")
 api.nvim_buf_delete(v.buf, { force = true })
 print("harneov: file and conversation quotes passed")

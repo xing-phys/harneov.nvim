@@ -96,6 +96,13 @@ function View:status(value)
     status = { { text, "Comment" } }
   end
   local extra = {}
+  if self.queue and #self.queue > 0 then
+    local label = self.queue.paused and "Queue paused" or "Queued"
+    table.insert(extra, { { ("%s (%d) · Q manage"):format(label, #self.queue), "Title" } })
+    for i = 1, math.min(#self.queue, 3) do
+      table.insert(extra, { { (" %d. %s"):format(i, self.queue[i].text:gsub("%s+", " ")), "Comment" } })
+    end
+  end
   if self.parent then
     local relation = self.owner and "Side chat of " or "Branched from "
     table.insert(extra, { { relation .. self.parent:sub(-6) .. "  ·  gP return", "Special" } })

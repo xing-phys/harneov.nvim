@@ -321,6 +321,12 @@ end
 local handlers = {
   menu = menu,
   answer = require("harneov.questions").open,
+  queue = function(s, arg)
+    if arg ~= "" then
+      return s:send(arg)
+    end
+    require("harneov.queue").open(s)
+  end,
   new = function(s, arg)
     return require("harneov").new(s, arg)
   end,
@@ -427,7 +433,7 @@ function M.run(s, action, arg)
   return handlers[action](s, arg)
 end
 
-function M.submit(s, text, revise, clear)
+function M.submit(s, text, revise, clear, steer)
   if not revise and text:sub(1, 1) == "/" then
     if text:sub(1, 2) == "//" then
       text = text:sub(2)
@@ -437,11 +443,23 @@ function M.submit(s, text, revise, clear)
       if not handlers[aliases[key] or key] then
         return ui.warn("Unknown slash command. Use /help or // to send a literal slash.")
       end
+      if key == "queue" and arg ~= "" then
+        if s:send(arg) and clear then
+          clear()
+        end
+        return
+      end
+      if key == "steer" then
+        return require("harneov.queue").steer(s, arg, clear)
+      end
       if clear then
         clear()
       end
       return M.run(s, key, arg)
     end
+  end
+  if steer and s.busy and not revise then
+    return require("harneov.queue").steer(s, text, clear)
   end
   local sent = s:send(text, revise)
   if sent and clear then

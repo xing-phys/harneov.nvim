@@ -265,6 +265,7 @@ type. Actual image support varies by model.
 | | `/default [request]` | `:HarneovDefault` | Leave Plan mode |
 | `p` | `/steps` | `:HarneovSteps` | Watch the reported checklist |
 | | `/steer guidance` | `:HarneovSteer` | Guide a running general turn |
+| `Q` | `/queue [prompt]` | `:HarneovQueue` | Manage the queue or submit a follow-up |
 | `a` | `/answer` | `:HarneovAnswer` | Answer pending Codex questions |
 | `Ctrl-C` | `/stop` | `:HarneovStop` | Interrupt |
 | `t` | `/tools` | `:HarneovTools` | Inspect activity and output |
@@ -284,6 +285,25 @@ of tool output. Only public reasoning summaries are shown. In Agents press
 relative to HEAD, including your own unsaved work. Clean buffers with
 `autoread` follow reported patches. Modified buffers are never forcibly
 reloaded.
+
+### Steering and queuing
+
+During a general chat turn, press **Ctrl-S** or Normal-mode **Enter** in the
+composer to queue a follow-up. Press **Ctrl-T** to guide the active turn
+instead. **Ctrl-Enter** also steers if your terminal distinguishes it from
+Enter. When idle with an empty queue, either shortcut sends immediately.
+Slash commands still run as commands.
+
+Each chat sends its queued prompts in order after successful turns. The
+footer previews the first three. Press **Q** in chat or use `/queue` to see
+the full list. Move with **j/k**, press **d** to remove a prompt, **s** to
+steer with it now, or **e** to edit. Save with **Ctrl-S** or cancel with
+**Esc**. Editing pauses the queue. Press **r** in the list to resume.
+
+Stopping, a failed turn, or a turn ending with unanswered questions also
+pauses the queue. Answer pending questions before resuming. Each prompt
+keeps its own attachments and quotes. Hiding a chat keeps its queue running.
+Deleting its buffer or exiting Neovim discards unsent prompts.
 
 ### Answering questions during a turn
 
@@ -545,6 +565,7 @@ nvim --headless -u NONE -i NONE -l tests/chats.lua
 nvim --headless -u NONE -i NONE -l tests/passage.lua
 nvim --headless -u NONE -i NONE -l tests/controls.lua
 nvim --headless -u NONE -i NONE -l tests/questions.lua
+nvim --headless -u NONE -i NONE -l tests/queue.lua
 nvim --headless -u NONE -i NONE -l tests/native.lua
 nvim --headless -u NONE -i NONE -l tests/render.lua
 nvim --headless -u NONE -i NONE -l tests/rich.lua

@@ -28,7 +28,8 @@ local function owns(win, buf)
 end
 
 function M.visible(view)
-  return owns(view.win, view.buf) and api.nvim_win_get_tabpage(view.win) == api.nvim_get_current_tabpage()
+  return owns(view.win, view.buf)
+    and api.nvim_win_get_tabpage(view.win) == api.nvim_get_current_tabpage()
 end
 
 function M.resize(view)
@@ -173,13 +174,13 @@ function M.compose(session, revise)
         api.nvim_win_close(view.input, true)
       end
     end
-    local function submit()
+    local function submit(steer)
       local prompt = table.concat(api.nvim_buf_get_lines(buf, 0, -1, true), "\n")
       return require("harneov.commands").submit(session, prompt, view.draft_revise, function()
         view.draft_revise = false
         api.nvim_buf_set_lines(buf, 0, -1, true, { "" })
         close()
-      end)
+      end, steer)
     end
     for key, action in pairs({
       ["<C-f>"] = "attach",
@@ -198,7 +199,12 @@ function M.compose(session, revise)
         require("harneov.commands").run(session, action)
       end, { buffer = buf, desc = "Codex " .. action })
     end
-    vim.keymap.set({ "i", "n" }, "<C-s>", submit, { buffer = buf, desc = "Send to Codex" })
+    for _, key in ipairs({ "<C-t>", "<C-CR>" }) do
+      vim.keymap.set({ "i", "n" }, key, function()
+        submit(true)
+      end, { buffer = buf, desc = "Send or steer Codex" })
+    end
+    vim.keymap.set({ "i", "n" }, "<C-s>", submit, { buffer = buf, desc = "Send or queue for Codex" })
     vim.keymap.set("n", "<CR>", submit, { buffer = buf, desc = "Send to Codex" })
     vim.keymap.set("n", "q", close, { buffer = buf, desc = "Keep draft" })
   end

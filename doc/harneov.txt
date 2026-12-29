@@ -35,7 +35,8 @@ GLOBAL MAPPINGS                                             *harneov-keys*
 
 COMPOSER                                                *harneov-composer*
 
-  CTRL-S            Send
+  CTRL-S            Send or queue during a general chat turn
+  CTRL-T / CTRL-Enter  Send or steer the active turn
   CTRL-F / CTRL-B   Attach a project file or an open buffer
   CTRL-G            Review attachments and annotate quotes
   CTRL-P            Open actions when completion is closed
@@ -51,6 +52,7 @@ CHAT                                                         *harneov-chat*
 
   i / Enter         Compose a prompt
   a                 Answer pending questions (/answer or :HarneovAnswer)
+  Q                 Manage queued prompts (/queue or :HarneovQueue)
   m / e             Select model / reasoning effort
   n / s             New / resume conversation
   t / d / p         Inspect activity / patch / plan
@@ -62,6 +64,10 @@ CHAT                                                         *harneov-chat*
   G                 Follow the latest reply
   CTRL-C            Interrupt the current turn
   q                 Hide the chat and keep the session running
+
+Queued prompts run in order. In the queue use j/k to select, e to edit,
+d to remove, s to steer now and r to resume. Save edits with CTRL-S.
+Editing, stops, failures and unanswered questions at turn end pause the queue.
 
 For asynchronous questions, use j/k and Enter to choose or Other… to type
 an answer. Esc defers the question. Press a to return. If the turn finishes

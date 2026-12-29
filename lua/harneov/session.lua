@@ -5,10 +5,12 @@ local activity = require("harneov.activity")
 local context = require("harneov.context")
 local ui = require("harneov.ui")
 local questions = require("harneov.questions")
+local queue = require("harneov.queue")
 local Session = {}
 Session.__index = Session
 
 function Session:failed(message)
+  queue.pause(self)
   questions.clear(self)
   self.busy, self.turn, self.queued, self.switching, self.cli = false, nil, nil, false, nil
   self.revising, self.replacement, self.operation, self.items = nil, nil, nil, {}
@@ -254,7 +256,7 @@ function Session:send(text, revise)
   if not text:find("%S") then
     return false
   end
-  if self.busy then
+  if self.busy and (revise or self.revising or self.operation or self.stopping) then
     vim.notify("Codex is still working. Use :HarneovStop to interrupt.", vim.log.levels.WARN)
     return false
   end
@@ -275,6 +277,15 @@ function Session:send(text, revise)
     ui.warn(labels)
     return false
   end
+  if self.busy or (#self.queue > 0 and not revise) then
+    table.insert(
+      self.queue,
+      { text = text, input = input, labels = labels, quotes = quotes, attachments = self.attachments }
+    )
+    self.attachments = {}
+    context.update(self)
+    return true
+  end
   if not self.thread or self.auto_title then
     local title = vim.fn.strcharpart(ui.single(text), 0, 72)
     if not self.thread then
@@ -287,9 +298,6 @@ function Session:send(text, revise)
       end
     end
   end
-  if labels then
-    self.view:message("Context", labels)
-  end
   self.attachments = {}
   context.update(self)
   -- Never leave the previous suggestion actionable after a failed refinement.
@@ -297,7 +305,15 @@ function Session:send(text, revise)
     passage.proposal = nil
   end
   self.revising, self.replacement = revise, nil
-  self.view:message(revise and "Revision request" or "You", context.with_quotes(text, quotes))
+  return self:dispatch({ text = text, input = input, labels = labels, quotes = quotes })
+end
+
+function Session:dispatch(entry)
+  local text, input, labels, quotes = entry.text, entry.input, entry.labels, entry.quotes
+  if labels then
+    self.view:message("Context", labels)
+  end
+  self.view:message(self.revising and "Revision request" or "You", context.with_quotes(text, quotes))
   if #quotes > 0 then
     self.view:latest()
   end
@@ -305,6 +321,7 @@ function Session:send(text, revise)
 end
 
 function Session:interrupt()
+  queue.pause(self)
   if not self.busy then
     return
   end
@@ -383,7 +400,7 @@ function Session:operation_start(kind, instructions)
   end)
 end
 
-function Session:steer(text, done)
+function Session:steer(text, done, input)
   if not self.turn or self.stopping or self.operation or self.revising then
     return ui.warn("Steering requires an active general chat turn.")
   end
@@ -396,7 +413,7 @@ function Session:steer(text, done)
     {
       threadId = self.thread,
       expectedTurnId = turn,
-      input = { { type = "text", text = text, text_elements = {} } },
+      input = input or { { type = "text", text = text, text_elements = {} } },
     },
     ui.scoped(self, function(_, err)
       if done then
@@ -411,6 +428,7 @@ function Session:steer(text, done)
       end
     end)
   )
+  return true
 end
 
 function Session:event(method, p)
@@ -513,6 +531,7 @@ function Session:event(method, p)
     if p.turn.status == "failed" then
       self:failed(p.turn.error and p.turn.error.message or "Turn failed")
     elseif p.turn.status == "interrupted" or self.stopping then
+      queue.pause(self)
       questions.clear(self)
       view:status("Stopped")
     else
@@ -523,12 +542,17 @@ function Session:event(method, p)
       view:status(operation == "compact" and "Compacted" or "Ready")
     end
     self.revising, self.replacement = nil, nil
+    if p.turn.status == "completed" and not self.stopping then
+      queue.advance(self)
+    end
   end
 end
 
 function Session.new(cwd, opts, view)
   local self = setmetatable({ cwd = cwd, opts = opts, view = view, items = {} }, Session)
   self.attachments = {}
+  self.queue = {}
+  view.queue = self.queue
   self.view.attachments = {}
   activity.reset(self)
   return self
