@@ -31,6 +31,7 @@ local start = api.nvim_get_current_buf()
 vim.bo[start].bufhidden = "hide"
 api.nvim_buf_set_lines(start, 0, -1, false, { "unsaved text" })
 vim.wo.number = true
+vim.o.relativenumber = true
 vim.cmd.lcd(vim.fn.fnameescape(tmp))
 vim.cmd("Harneov float")
 local s = plugin.open()
@@ -54,7 +55,7 @@ for _, layout in ipairs({ "split", "vsplit", "buffer", "float", "buffer" }) do
   vim.cmd("Harneov " .. layout)
   assert(api.nvim_get_current_buf() == buf)
   assert(s == plugin.open() and view.layout == layout)
-  assert(vim.wo.number and not vim.wo.relativenumber)
+  assert(vim.wo.number and vim.wo.relativenumber)
   assert(#api.nvim_list_wins() == (layout == "buffer" and 1 or 2))
   api.nvim_exec_autocmds("VimResized", {})
 end
