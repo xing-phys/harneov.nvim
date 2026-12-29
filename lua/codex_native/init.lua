@@ -2,6 +2,7 @@ local api = vim.api
 local window = require("codex_native.window")
 local render = require("codex_native.render")
 local View = require("codex_native.view")
+local history = require("codex_native.history")
 local Session = require("codex_native.session")
 local Passage = require("codex_native.passage")
 local commands = require("codex_native.commands")
@@ -245,10 +246,8 @@ function M.navigate(from, target, spec)
     end
     return existing
   end
-  if target and not spec.fork and target.status and target.status.type == "active" then
-    return vim.notify("That conversation is running in another client.", vim.log.levels.WARN)
-  end
 
+  -- The picker status can be stale. Let thread/resume check the writer lock.
   local s = create(from.cwd, from.source)
   local view = s.view
   if target then
@@ -261,6 +260,14 @@ function M.navigate(from, target, spec)
   s:start(target, spec, function(err)
     if err then
       api.nvim_buf_delete(view.buf, { force = true })
+      if target and not spec.fork and err:find("already has an active writer", 1, true) then
+        local name = target.name and target.name ~= "" and history.title(target) or target.id
+        return vim.notify(
+          name .. " is open in another app. Close it there to continue here."
+            .. "\nIf switching chats doesn't release it, quit the other app. Retry with :CodexSessions.",
+          vim.log.levels.WARN
+        )
+      end
       return vim.notify("Cannot open Codex conversation: " .. err, vim.log.levels.ERROR)
     end
     if not target then

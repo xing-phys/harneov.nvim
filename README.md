@@ -277,6 +277,11 @@ a session to restore its messages, math and local image previews, then press
 **i** to continue. You can quote a restored answer with Visual **Enter**.
 Quotes and notes in the transcript stay with their original messages.
 
+Only one app can write to a conversation at a time. Switching chats in the
+desktop app may leave the previous chat open. If Neovim reports that the
+chat is open elsewhere, close it there or quit the desktop app, then press
+**s** in Neovim and select the chat again.
+
 Use `:CodexCLI` to release the native subscription and run `codex resume`
 in a terminal tab. Exit the CLI normally to reload the native transcript.
 From an empty conversation the command starts the CLI independently.

@@ -105,6 +105,8 @@ saved = {
                                          dict(type="agentMessage", text="Earlier answer")], "legacy"),
 }
 if os.getenv("CODEX_MATH_TEST_ERRORS"):
+    locked = True
+    saved["shared"] = record("shared", "Desktop chat", [])
     saved["broken"] = record("broken", "History error", [])
 
 
@@ -206,6 +208,12 @@ for line in sys.stdin:
             "turns":[{"items":[{"type":"agentMessage","text":"Child verified units."}]}]}})
     elif method == "thread/resume":
         key = p["threadId"]
+        if key == "shared" and locked:
+            locked = False
+            saved[key]["status"] = {"type": "active"}  # stale picker status after release
+            emit(id=msg["id"], error={"code": -32600,
+                                      "message": "thread shared already has an active writer"})
+            continue
         assert p["excludeTurns"] == (saved[key]["historyMode"] == "paginated")
         passage_policy.discard(key)
         emit(id=msg["id"], result=opened(saved[key]))
