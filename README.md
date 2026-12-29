@@ -126,8 +126,10 @@ With the supplied LazyVim mappings, choose a destination while text is selected.
 | Existing side chat | `S` or `Space a S` | `Space a S` |
 
 For file selections, focus the intended parent chat in the same working
-directory before returning to the file. Uppercase **S** opens its side-chat
-picker. Choosing a chat adds the quote to its draft without sending it.
+directory before returning to the file. If the parent has exactly one open
+side chat, Visual **S** or **Space a S** adds the quote directly to its draft.
+Hidden buffers count as open. Otherwise you can choose from the side-chat
+picker. Normal-mode **S** always browses side chats.
 A new side chat inherits context through the selected completed reply.
 For file selections or text outside a single completed reply, it inherits
 through the latest completed turn.

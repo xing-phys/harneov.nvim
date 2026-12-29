@@ -105,7 +105,10 @@ vim.cmd("normal gP")
 local file = api.nvim_create_buf(true, false)
 api.nvim_buf_set_lines(file, 0, -1, false, { "selected remainder" })
 api.nvim_set_current_buf(file)
-pick("normal 0ve aS", id)
+vim.ui.select = function()
+  error("A single open side chat should bypass the picker")
+end
+vim.cmd("normal 0ve aS")
 wait(function()
   return api.nvim_get_current_buf() == side.view.draft
 end)
@@ -120,8 +123,9 @@ assert(another.owner == main.thread and another.thread ~= id)
 assert(another.attachments[1].body == "remainder" and #main.attachments == 0)
 vim.cmd("normal q")
 vim.cmd("normal gP")
-pick("CodexSides", id)
-assert(codex.current() == side)
+pick("normal " .. row .. "G04wveS", id)
+assert(codex.current() == side and side.attachments[3].body == "answer")
+vim.cmd("normal q")
 
 -- Return to a parent even when its local buffer was deleted.
 api.nvim_buf_delete(main.view.buf, { force = true })

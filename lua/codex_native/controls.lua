@@ -168,6 +168,14 @@ function M.open(session, action, quote)
     return
   end
 
+  if action == "sides" and quote then
+    local native = require("codex_native")
+    local open = native.live(session.cwd, session.thread)
+    if #open == 1 then
+      return native.navigate(session, { id = open[1].thread }, { beside = true, quote = quote })
+    end
+  end
+
   -- Ignore late results after another picker, thread switch, or buffer close.
   local token = {}
   session.picker = token
