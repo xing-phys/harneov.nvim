@@ -1,31 +1,31 @@
 local api = vim.api
-local window = require("codex_native.window")
-local render = require("codex_native.render")
-local View = require("codex_native.view")
-local Session = require("codex_native.session")
-local Passage = require("codex_native.passage")
-local commands = require("codex_native.commands")
-local activity = require("codex_native.activity")
-local editor = require("codex_native.editor")
-local context = require("codex_native.context")
+local window = require("harneov.window")
+local render = require("harneov.render")
+local View = require("harneov.view")
+local Session = require("harneov.session")
+local Passage = require("harneov.passage")
+local commands = require("harneov.commands")
+local activity = require("harneov.activity")
+local editor = require("harneov.editor")
+local context = require("harneov.context")
 
 local M = {}
 local defaults = { cmd = { "codex", "app-server" }, layout = "vsplit", math = true, images = true }
 local opts = defaults
 local sessions = {} -- transcript buffer -> session
 local visit = 0
-local group = api.nvim_create_augroup("CodexMath", { clear = true })
+local group = api.nvim_create_augroup("Harneov", { clear = true })
 
 function M.setup(config)
   opts = vim.tbl_extend("force", defaults, config or {})
 end
 
 local function cwd()
-  return vim.b.codex_cwd or vim.fn.getcwd()
+  return vim.b.harneov_cwd or vim.fn.getcwd()
 end
 
 local function current()
-  local direct = sessions[vim.b.codex_buffer or api.nvim_get_current_buf()]
+  local direct = sessions[vim.b.harneov_buffer or api.nvim_get_current_buf()]
   if direct then
     return direct
   end
@@ -163,22 +163,22 @@ local function create(root, source)
   map("gF", function()
     commands.run(session, "fork", "here")
   end, "Branch through this reply")
-  vim.keymap.set("x", "S", ":CodexSides<CR>", {
+  vim.keymap.set("x", "S", ":HarneovSides<CR>", {
     buffer = view.buf,
     silent = true,
     desc = "Quote in existing side chat",
   })
-  vim.keymap.set("x", "gS", ":CodexSide<CR>", {
+  vim.keymap.set("x", "gS", ":HarneovSide<CR>", {
     buffer = view.buf,
     silent = true,
     desc = "Ask about selection in a side chat",
   })
-  vim.keymap.set("x", "gF", ":CodexFork<CR>", {
+  vim.keymap.set("x", "gF", ":HarneovFork<CR>", {
     buffer = view.buf,
     silent = true,
     desc = "Branch through selected reply",
   })
-  vim.keymap.set("x", "<CR>", ":CodexAsk<CR>", {
+  vim.keymap.set("x", "<CR>", ":HarneovAsk<CR>", {
     buffer = view.buf,
     silent = true,
     desc = "Ask Codex about selection",
@@ -288,7 +288,7 @@ function M.navigate(from, target, spec)
       s.override_model, s.override_effort = from.override_model, from.override_effort
       s:update_bar()
     end
-    local focus = (vim.b.codex_buffer or api.nvim_get_current_buf()) == from.view.buf
+    local focus = (vim.b.harneov_buffer or api.nvim_get_current_buf()) == from.view.buf
       and not from.client.closed
     if focus then
       window.visit(view, from.view, spec.side or spec.beside)
@@ -367,7 +367,7 @@ function M.route_selection(action, first, last, arg)
     window.show(session.view)
   end
   if action == "sides" then
-    return require("codex_native.controls").open(session, action, quote)
+    return require("harneov.controls").open(session, action, quote)
   end
   commands.from_reply(session, action, quote, arg)
 end
@@ -410,13 +410,13 @@ function M.ask(prompt, revise, first, last)
     end
   elseif first then
     if session and session.busy then
-      return warn("Wait for the current reply or use :CodexStop.")
+      return warn("Wait for the current reply or use :HarneovStop.")
     end
     if view and view.passage and view.passage.proposal then
       return warn("Apply or discard the pending revision before selecting another passage.")
     end
     if vim.bo.buftype ~= "" then
-      return warn("Use :CodexAsk to quote a reply. :CodexRevise needs a file buffer.")
+      return warn("Use :HarneovAsk to quote a reply. :HarneovRevise needs a file buffer.")
     end
     local passage = Passage.capture(first, last)
     if not passage then
@@ -433,7 +433,7 @@ function M.ask(prompt, revise, first, last)
     view:status(view.state)
     view:latest()
   elseif revise and not (view and view.passage) then
-    return warn("Select a passage first with v or V and :CodexRevise.")
+    return warn("Select a passage first with v or V and :HarneovRevise.")
   else
     session = open(root)
   end
@@ -451,7 +451,7 @@ function M.apply()
     return warn("No pending revision.")
   end
   if session.busy then
-    return warn("Wait for the current reply or use :CodexStop.")
+    return warn("Wait for the current reply or use :HarneovStop.")
   end
   if passage:apply() then
     detach(view)
@@ -473,7 +473,7 @@ function M.dismiss()
     return warn("No passage attached.")
   end
   if session.busy then
-    return warn("Wait for the current reply or use :CodexStop.")
+    return warn("Wait for the current reply or use :HarneovStop.")
   end
   if view.passage.proposal then
     view.passage.proposal = nil

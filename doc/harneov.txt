@@ -1,0 +1,72 @@
+*harneov.txt*   Bring your harness into Neovim.
+
+Harneov                                                          *harneov*
+
+Harneov runs the local Codex app server in your project directory. The
+bundled lazy.nvim spec provides the leader mappings below. LazyVim uses
+Space as <Leader>. Run :checkhealth harneov to check the installation.
+
+GETTING STARTED                                                 *:Harneov*
+
+Open a project, run :Harneov and press i. Write a prompt, then press CTRL-S
+to send it. Use ? in the chat for all actions. The composer accepts slash
+commands such as /plan, /tools, /diff and /permissions.
+
+GLOBAL MAPPINGS                                             *harneov-keys*
+
+  Normal mode       Action
+  <Leader>ac        Open or focus Codex
+  <Leader>at        Show or hide the chat
+  <Leader>af        Switch between a float and the last split
+  <Leader>av        Move to a vertical split on the right
+  <Leader>ah        Move to a horizontal split below
+  <Leader>ab        Show chat in the current window
+  <Leader>aq        Compose a prompt
+  <Leader>an        Start a new conversation
+  <Leader>as        Resume a conversation
+  <Leader>ad        Inspect the latest patch
+  <Leader>ap        Set permissions for future prompts
+  <Leader>am        Search all actions
+
+  Visual mode       Action
+  <Leader>aq        Quote selection in the current chat
+  <Leader>as        Quote selection in a new side chat
+  <Leader>aS        Quote selection in an existing side chat
+
+COMPOSER                                                *harneov-composer*
+
+  CTRL-S            Send
+  CTRL-F / CTRL-B   Attach a project file or an open buffer
+  CTRL-G            Review attachments and annotate quotes
+  CTRL-P            Open actions when completion is closed
+  Tab               Complete a path or accept a suggestion
+  CTRL-N / CTRL-P   Next / previous suggestion
+  Esc               Cancel completion or leave Insert mode
+  q                 Hide the composer in Normal mode and keep the draft
+
+Type @ followed by a filename to include its contents when sending.
+Use a plain filename with Tab to complete the path without attaching it.
+
+CHAT                                                         *harneov-chat*
+
+  i / Enter         Compose a prompt
+  m / e             Select model / reasoning effort
+  n / s             New / resume conversation
+  t / d / p         Inspect activity / patch / plan
+  f / gF            Fork at the latest reply / reply under cursor
+  b                 Browse branches
+  gS / S / gP       New side chat / browse side chats / return to parent
+  gf / gx           Follow a file link / open a URL
+  yc                Copy the code block under the cursor
+  G                 Follow the latest reply
+  CTRL-C            Interrupt the current turn
+  q                 Hide the chat and keep the session running
+
+Select text in chat and press Enter to quote it. Visual gS, S and gF send
+the selection to a new side chat, existing side chat or fork respectively.
+Conversations in the same directory share files. Check /permissions before
+starting work. Exiting Neovim stops the local server.
+
+See README.md for installation, rendering and the full command reference.
+
+ vim:tw=78:ts=8:noet:ft=help:norl:

@@ -1,9 +1,9 @@
 -- Run after npm ci --ignore-scripts and installing the Markdown parsers.
 local api = vim.api
 vim.opt.rtp:prepend(vim.fn.getcwd())
-local View = require("codex_native.view")
-local markdown = require("codex_native.markdown")
-local editor = require("codex_native.editor")
+local View = require("harneov.view")
+local markdown = require("harneov.markdown")
+local editor = require("harneov.editor")
 local view = View.new(vim.fn.getcwd(), { images = true, math = false })
 api.nvim_set_current_buf(view.buf)
 local text = [=[| A | B |
@@ -31,7 +31,7 @@ assert(vim.wait(8500, function()
   return received
 end))
 assert(received == "\137PNG\r\n\26\n")
-local ns = api.nvim_create_namespace("codex_native.markdown")
+local ns = api.nvim_create_namespace("harneov.markdown")
 assert(#api.nvim_buf_get_extmarks(view.buf, ns, 0, -1, {}) > 4)
 assert(table.concat(api.nvim_buf_get_lines(view.buf, 0, -1, false), "\n") == text)
 local s = { view = view, cwd = view.cwd }
@@ -47,4 +47,4 @@ assert(vim.fn.expand("%:t") == "README.md" and api.nvim_win_get_cursor(0)[1] == 
 local file = view.diagrams.files[1]
 markdown.clear(view)
 assert(vim.fn.filereadable(file) == 0)
-print("codex_native: Markdown, diagrams and file navigation passed")
+print("harneov: Markdown, diagrams and file navigation passed")

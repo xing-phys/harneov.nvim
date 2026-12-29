@@ -1,9 +1,9 @@
-local Connection = require("codex_native.connection")
-local Passage = require("codex_native.passage")
-local history = require("codex_native.history")
-local activity = require("codex_native.activity")
-local context = require("codex_native.context")
-local ui = require("codex_native.ui")
+local Connection = require("harneov.connection")
+local Passage = require("harneov.passage")
+local history = require("harneov.history")
+local activity = require("harneov.activity")
+local context = require("harneov.context")
+local ui = require("harneov.ui")
 local Session = {}
 Session.__index = Session
 
@@ -68,7 +68,7 @@ function Session:can_handoff()
     return
   end
   if view.passage then
-    return vim.notify("Use :CodexDismiss to detach the passage before CLI handoff.", vim.log.levels.WARN)
+    return vim.notify("Use :HarneovDismiss to detach the passage before CLI handoff.", vim.log.levels.WARN)
   end
   if view.draft and vim.api.nvim_buf_is_valid(view.draft) then
     local draft = table.concat(vim.api.nvim_buf_get_lines(view.draft, 0, -1, false), "\n")
@@ -232,11 +232,11 @@ function Session:send(text, revise)
     return false
   end
   if self.busy then
-    vim.notify("Codex is still working. Use :CodexStop to interrupt.", vim.log.levels.WARN)
+    vim.notify("Codex is still working. Use :HarneovStop to interrupt.", vim.log.levels.WARN)
     return false
   end
   if self.client.closed then
-    vim.notify("Codex disconnected. Use :CodexReset to start a new thread.", vim.log.levels.WARN)
+    vim.notify("Codex disconnected. Use :HarneovReset to start a new thread.", vim.log.levels.WARN)
     return false
   end
   local passage = revise and self.view.passage

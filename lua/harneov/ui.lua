@@ -1,7 +1,7 @@
 local api = vim.api
 local M = {}
 function M.warn(msg)
-  vim.notify(msg, vim.log.levels.WARN, { title = "Codex" })
+  vim.notify(msg, vim.log.levels.WARN, { title = "Harneov" })
 end
 function M.single(text)
   return vim.trim((text or ""):gsub("[%s%c]+", " "))
@@ -56,8 +56,8 @@ function M.panel(s, title, lines, opts)
   local buf = api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].undolevels = -1
-  vim.b[buf].codex_cwd = s.cwd
-  vim.b[buf].codex_buffer = s.view.buf
+  vim.b[buf].harneov_cwd = s.cwd
+  vim.b[buf].harneov_buffer = s.view.buf
   local width = math.max(1, math.min(vim.o.columns - 4, 116))
   local height = math.max(1, math.min(vim.o.lines - 5, math.max(8, math.floor(vim.o.lines * 0.72))))
   local win = api.nvim_open_win(buf, true, {

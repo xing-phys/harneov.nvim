@@ -1,6 +1,6 @@
 local api = vim.api
-local render = require("codex_native.render")
-local ns = api.nvim_create_namespace("codex_math")
+local render = require("harneov.render")
+local ns = api.nvim_create_namespace("harneov")
 local View = {}
 View.__index = View
 
@@ -13,11 +13,11 @@ function View:set_title(title, owner)
   self.title = title
   self.owner = owner
   local b = vim.b[self.buf]
-  b.codex_title, b.codex_owner_id, b.codex_parent_id = title, owner, self.parent
+  b.harneov_title, b.harneov_owner_id, b.harneov_parent_id = title, owner, self.parent
   -- Duplicate titles are common after a fork. Buffer pickers show the
   -- human-readable tail, while the URI remains unique even before thread/start.
   local tail = vim.fn.strcharpart(title:gsub("[/\\]", "∕"), 0, 96)
-  local name = ("codex://%d/%s%s"):format(self.buf, owner and "↳ " or "", tail)
+  local name = ("harneov://%d/%s%s"):format(self.buf, owner and "↳ " or "", tail)
   if api.nvim_buf_get_name(self.buf) ~= name then
     api.nvim_buf_set_name(self.buf, name)
   end
@@ -65,7 +65,7 @@ function View:bar(model, effort, remaining, id, mode, policy)
     .. "%= "
     .. id:sub(-6):gsub("%%", "%%%%"):gsub("%c", " ")
     .. " "
-  vim.b[self.buf].codex_thread_id = id
+  vim.b[self.buf].harneov_thread_id = id
   for _, win in ipairs(vim.fn.win_findbuf(self.buf)) do
     vim.wo[win][0].winbar = self.winbar
   end
@@ -88,8 +88,8 @@ function View:status(value)
     local text = value
       .. "   ·   "
       .. self.passage.label
-      .. (self.passage.proposal and "   ·   :CodexApply" or "")
-      .. "   ·   :CodexDismiss"
+      .. (self.passage.proposal and "   ·   :HarneovApply" or "")
+      .. "   ·   :HarneovDismiss"
     status = { { text, "Comment" } }
   end
   local extra = {}
@@ -171,7 +171,7 @@ function View:restore(messages)
   self.headers = {}
   render.clear_images(self)
   api.nvim_buf_clear_namespace(self.buf, ns, 0, -1)
-  api.nvim_buf_clear_namespace(self.buf, api.nvim_create_namespace("codex_native.tool"), 0, -1)
+  api.nvim_buf_clear_namespace(self.buf, api.nvim_create_namespace("harneov.tool"), 0, -1)
   self:replace(0, -1, content)
   api.nvim_buf_set_extmark(self.buf, ns, 0, 0, { end_col = 5, hl_group = "Title" })
   for _, mark in ipairs(marks) do
@@ -208,7 +208,7 @@ function View:flush()
   local tail = api.nvim_buf_get_lines(self.buf, last - 1, last, true)[1]
   self:replace(last - 1, last, lines(tail .. delta))
   if api.nvim_get_current_buf() ~= self.buf then
-    require("codex_native.markdown").refresh(self.buf, false)
+    require("harneov.markdown").refresh(self.buf, false)
   end
 end
 
@@ -265,8 +265,8 @@ function View.new(cwd, opts)
   -- Reserve Snacks placements before FileType. Its automatic Markdown scanner
   -- would duplicate our previews and bypass render.resolve's local-file checks.
   vim.b[buf].snacks_image_attached = true
-  vim.bo[buf].filetype = "codex_math"
-  vim.b[buf].codex_cwd = cwd
+  vim.bo[buf].filetype = "harneov"
+  vim.b[buf].harneov_cwd = cwd
   api.nvim_buf_set_lines(buf, 0, -1, false, { header(cwd), "" })
   api.nvim_buf_set_extmark(buf, ns, 0, 0, { end_col = 5, hl_group = "Title" })
   vim.bo[buf].modifiable = false

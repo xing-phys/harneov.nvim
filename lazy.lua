@@ -1,32 +1,36 @@
--- Load this file with dofile from a LazyVim plugin spec. The checkout can be renamed.
-local dir = vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))
-local commands =
-  { "Codex", "CodexAsk", "CodexRevise", "CodexApply", "CodexDismiss", "CodexReset", "CodexAdd" }
-for name in pairs(dofile(dir .. "/lua/codex_native/catalog.lua")) do
-  table.insert(commands, "Codex" .. name)
+-- lazy.nvim caches this package spec. Resolve the catalog from the installed
+-- plugin directory when registering the lazy command handlers.
+local function commands(plugin)
+  local names = {
+    "Harneov", "HarneovAsk", "HarneovRevise", "HarneovApply", "HarneovDismiss", "HarneovReset", "HarneovAdd",
+  }
+  for name in pairs(dofile(plugin.dir .. "/lua/harneov/catalog.lua")) do
+    table.insert(names, "Harneov" .. name)
+  end
+  return names
 end
+
 return {
   {
-    dir = dir,
-    name = "codex-native.nvim",
-    main = "codex_native",
+    "xing-phys/harneov.nvim",
+    main = "harneov",
     cmd = commands,
     keys = {
-      { "<leader>ac", "<cmd>Codex<CR>", desc = "Open Codex" },
-      { "<leader>at", function() require("codex_native").toggle() end, desc = "Show or hide chat" },
-      { "<leader>af", function() require("codex_native").toggle_float() end, desc = "Switch float / split" },
-      { "<leader>av", "<cmd>Codex vsplit<CR>", desc = "Chat on the right" },
-      { "<leader>ah", "<cmd>Codex split<CR>", desc = "Chat below" },
-      { "<leader>ab", "<cmd>Codex buffer<CR>", desc = "Chat in current window" },
-      { "<leader>aq", "<cmd>CodexAsk<CR>", desc = "Ask Codex" },
-      { "<leader>an", "<cmd>CodexNew<CR>", desc = "New chat" },
-      { "<leader>as", "<cmd>CodexSessions<CR>", desc = "Resume chat" },
-      { "<leader>ad", "<cmd>CodexDiff<CR>", desc = "Inspect changes" },
-      { "<leader>ap", "<cmd>CodexPermissions<CR>", desc = "Permissions" },
-      { "<leader>am", "<cmd>CodexMenu<CR>", desc = "Codex actions" },
-      { "<leader>as", ":CodexSide<CR>", mode = "x", silent = true, desc = "Quote in new side chat" },
-      { "<leader>aS", ":CodexSides<CR>", mode = "x", silent = true, desc = "Quote in existing side chat" },
-      { "<leader>aq", ":CodexAsk<CR>", mode = "x", silent = true, desc = "Ask Codex about selection" },
+      { "<leader>ac", "<cmd>Harneov<CR>", desc = "Open Codex" },
+      { "<leader>at", function() require("harneov").toggle() end, desc = "Show or hide chat" },
+      { "<leader>af", function() require("harneov").toggle_float() end, desc = "Switch float / split" },
+      { "<leader>av", "<cmd>Harneov vsplit<CR>", desc = "Chat on the right" },
+      { "<leader>ah", "<cmd>Harneov split<CR>", desc = "Chat below" },
+      { "<leader>ab", "<cmd>Harneov buffer<CR>", desc = "Chat in current window" },
+      { "<leader>aq", "<cmd>HarneovAsk<CR>", desc = "Ask Codex" },
+      { "<leader>an", "<cmd>HarneovNew<CR>", desc = "New chat" },
+      { "<leader>as", "<cmd>HarneovSessions<CR>", desc = "Resume chat" },
+      { "<leader>ad", "<cmd>HarneovDiff<CR>", desc = "Inspect changes" },
+      { "<leader>ap", "<cmd>HarneovPermissions<CR>", desc = "Permissions" },
+      { "<leader>am", "<cmd>HarneovMenu<CR>", desc = "Codex actions" },
+      { "<leader>as", ":HarneovSide<CR>", mode = "x", silent = true, desc = "Quote in new side chat" },
+      { "<leader>aS", ":HarneovSides<CR>", mode = "x", silent = true, desc = "Quote in existing side chat" },
+      { "<leader>aq", ":HarneovAsk<CR>", mode = "x", silent = true, desc = "Ask Codex about selection" },
     },
     opts = { layout = "vsplit" },
     dependencies = { "math-conceal.nvim", "snacks.nvim", "render-markdown.nvim" },
@@ -47,14 +51,15 @@ return {
     main = "math-conceal",
     lazy = false,
     version = "0.2.4",
-    build = false, -- use the installed typst-concealer-service
+    build = vim.fn.executable("typst-concealer-service") == 0
+      and "cargo build --release --manifest-path service/Cargo.toml" or false,
     opts = function(_, opts)
       opts.image = opts.image or {}
       opts.image.enabled = true
       local renderers = opts.image.renderers or {}
       opts.image.renderers = renderers
       -- A separate logical source keeps backslash scanning local to chat.
-      renderers.codex_math = vim.tbl_extend("force", renderers.markdown or {}, {
+      renderers.harneov = vim.tbl_extend("force", renderers.markdown or {}, {
         source_kind = "markdown",
         scanner = "markdown",
         wrapper = "mitex",
@@ -63,22 +68,22 @@ return {
       })
     end,
   },
-  { "folke/snacks.nvim", opts = { image = { enabled = true } } },
+  { "folke/snacks.nvim", opts = { image = { enabled = true, math = { enabled = false } } } },
   {
     "MeanderingProgrammer/render-markdown.nvim",
-    ft = { "markdown", "codex_math" },
+    ft = { "markdown", "harneov" },
     opts = function(_, opts)
       -- The transcript is Markdown, but the composer and tool windows are plain text.
-      vim.treesitter.language.register("markdown", "codex_math")
+      vim.treesitter.language.register("markdown", "harneov")
       opts.file_types = opts.file_types or { "markdown" }
-      if not vim.tbl_contains(opts.file_types, "codex_math") then
-        table.insert(opts.file_types, "codex_math")
+      if not vim.tbl_contains(opts.file_types, "harneov") then
+        table.insert(opts.file_types, "harneov")
       end
       opts.overrides = opts.overrides or {}
       local ft = opts.overrides.filetype or {}
       opts.overrides.filetype = ft
       ft.markdown = vim.tbl_deep_extend("keep", ft.markdown or {}, { latex = { enabled = false } })
-      ft.codex_math = vim.tbl_deep_extend("force", ft.codex_math or {}, {
+      ft.harneov = vim.tbl_deep_extend("force", ft.harneov or {}, {
         render_modes = true,
         anti_conceal = { enabled = false },
         sign = { enabled = false },
@@ -113,8 +118,8 @@ return {
       opts.on = opts.on or {}
       local attach = opts.on.attach
       opts.on.attach = function(ctx)
-        if vim.bo[ctx.buf].filetype == "codex_math" then
-          vim.b[ctx.buf].codex_render_markdown = true
+        if vim.bo[ctx.buf].filetype == "harneov" then
+          vim.b[ctx.buf].harneov_render_markdown = true
         end
         if attach then
           attach(ctx)

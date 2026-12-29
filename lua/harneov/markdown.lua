@@ -1,7 +1,7 @@
 local api = vim.api
 local ts = vim.treesitter
 local M = {}
-local ns = api.nvim_create_namespace("codex_native.markdown")
+local ns = api.nvim_create_namespace("harneov.markdown")
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))))
 local renderer = vim.fs.joinpath(root, "scripts", "mermaid.mjs")
 
@@ -97,7 +97,7 @@ end
 -- TextChanged only fires for the current buffer. Refresh visible background
 -- chats too, and bypass the debounce once the final text is authoritative.
 function M.refresh(buf, final)
-  if not vim.b[buf].codex_render_markdown then
+  if not vim.b[buf].harneov_render_markdown then
     return
   end
   local md = require("render-markdown")
@@ -109,7 +109,7 @@ end
 local query
 function M.decorate(view, first, last, text, place)
   M.refresh(view.buf, true)
-  local tables = not vim.b[view.buf].codex_render_markdown and text:find("|", 1, true)
+  local tables = not vim.b[view.buf].harneov_render_markdown and text:find("|", 1, true)
   if not tables and not text:find("mermaid", 1, true) then
     return
   end

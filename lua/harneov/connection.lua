@@ -1,7 +1,7 @@
 -- Codex holds a writer lock on loaded threads. Fork and resume on the same
 -- app server while giving each buffer an independently closable subscription.
-local rpc = require("codex_native.rpc")
-local requests = require("codex_native.requests")
+local rpc = require("harneov.rpc")
+local requests = require("harneov.requests")
 local servers = {}
 local Client = {}
 Client.__index = Client

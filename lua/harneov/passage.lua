@@ -1,5 +1,5 @@
 local api = vim.api
-local ns = api.nvim_create_namespace("codex_math.passage")
+local ns = api.nvim_create_namespace("harneov.passage")
 local Passage = {}
 Passage.__index = Passage
 
@@ -75,7 +75,7 @@ function Passage.capture(first, last, view)
   }, Passage)
 end
 
--- Only an explicit :CodexRevise needs a live edit target. Chat quotes are snapshots.
+-- Only an explicit :HarneovRevise needs a live edit target. Chat quotes are snapshots.
 function Passage:track()
   self.mark = api.nvim_buf_set_extmark(self.buf, ns, self.row, self.col, {
     end_row = self.stop,

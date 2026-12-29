@@ -14,7 +14,7 @@ request("ui_attach", 90, 25, { rgb = true })
 request("exec_lua", [[
   local cwd, root = ...
   vim.opt.rtp:prepend(cwd)
-  require("codex_native.window").compose({
+  require("harneov.window").compose({
     cwd = root,
     attachments = {},
     view = { buf = vim.api.nvim_get_current_buf(), status = function() end },
@@ -56,4 +56,4 @@ type_and_check("<C-n>", "@note.typ", 1)
 type_and_check("<Tab>", "@note.typ", 0)
 vim.fn.jobstop(child)
 vim.fn.delete(root, "rf")
-print("codex_native: composer path completion passed")
+print("harneov: composer path completion passed")

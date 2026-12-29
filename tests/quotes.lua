@@ -2,14 +2,14 @@
 local api = vim.api
 local root = vim.fn.getcwd()
 vim.opt.rtp:prepend(root)
-vim.cmd.runtime("plugin/codex_math.lua")
-local codex = require("codex_native")
+vim.cmd.runtime("plugin/harneov.lua")
+local codex = require("harneov")
 codex.setup({ cmd = { "python3", root .. "/tests/server.py" }, math = false, images = false })
 vim.g.mapleader = " "
 for _, map in ipairs(dofile("lazy.lua")[1].keys) do
   if map.mode == "x" then
     if map[1] == "<leader>aq" then
-      assert(map[2] == ":CodexAsk<CR>")
+      assert(map[2] == ":HarneovAsk<CR>")
     end
     vim.keymap.set(map.mode, map[1], map[2], { silent = map.silent })
   end
@@ -103,7 +103,7 @@ assert(first.source == "notes/draft.typ · L2 (unsaved)", first.source)
 assert(quote(3).text == "$x$" and not quote(3).note)
 assert(contents():find("Check the notation") and not contents():find("Not selected"))
 local joined = sent.input[1].text .. sent.input[2].text .. sent.input[3].text
-local history = require("codex_native.history")
+local history = require("harneov.history")
 local user = { type = "userMessage", content = { { type = "text", text = joined } } }
 history.load(nil, { turns = { { items = { user } } } }, function(messages)
   assert(#messages == 1 and messages[1].label == "You")
@@ -145,7 +145,7 @@ assert(api.nvim_win_get_cursor(v.win)[1] == api.nvim_buf_line_count(v.buf))
 
 -- Resuming preserves quote previews and notes without reattaching them.
 local thread = s.thread
-vim.cmd("CodexNew")
+vim.cmd("HarneovNew")
 local other = codex.current()
 assert(other ~= s)
 api.nvim_buf_delete(v.buf, { force = true })
@@ -168,12 +168,12 @@ draft = v.draft
 assert(s.attachments[1].body == "π" and s.attachments[1].label:find("^Codex reply"))
 vim.cmd("normal q")
 api.nvim_set_current_win(win)
-vim.cmd("3,4CodexAdd")
-vim.cmd("CodexAsk /plan plan request")
+vim.cmd("3,4HarneovAdd")
+vim.cmd("HarneovAsk /plan plan request")
 ready()
 assert(sent.sandboxPolicy.type == "readOnly" and sent.approvalPolicy == "never")
 assert(#sent.input == 3 and quote(2).text == "π" and quote(3).text == "100% %{1+1} @README.md\n/plan")
-vim.cmd("CodexAsk /default execute")
+vim.cmd("HarneovAsk /default execute")
 ready()
 assert(#sent.input == 1 and sent.sandboxPolicy.type == "workspaceWrite")
 
@@ -197,4 +197,4 @@ choose("Clear", "all attachments")
 assert(#s.attachments == 0 and vim.wo[v.input][0].winbar == "" and contents(draft) == "keep this draft")
 vim.cmd("normal q")
 api.nvim_buf_delete(v.buf, { force = true })
-print("codex_native: file and conversation quotes passed")
+print("harneov: file and conversation quotes passed")

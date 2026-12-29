@@ -1,4 +1,4 @@
-local markdown = require("codex_native.markdown")
+local markdown = require("harneov.markdown")
 local M = {}
 local ts = vim.treesitter
 
@@ -15,14 +15,14 @@ function M.attach(view)
     local runtime = require("math-conceal.nvim")
     local renderers = math.opts.image.renderers
     return runtime.attach(buf, {
-      owner = "codex_math",
+      owner = "harneov",
       mode = "presentation",
       source = {
         kind = "markdown",
         filetype = "markdown",
         cwd = view.cwd,
-        path = vim.fs.joinpath(view.cwd, "codex.md"),
-        renderer = renderers.codex_math and "codex_math" or "markdown",
+        path = vim.fs.joinpath(view.cwd, "harneov.md"),
+        renderer = renderers.harneov and "harneov" or "markdown",
       },
       surfaces = { unicode = true, image = true },
     })

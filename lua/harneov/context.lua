@@ -1,6 +1,6 @@
 -- Build context locally. Nothing is sent until the author submits a prompt.
 local api = vim.api
-local ui = require("codex_native.ui")
+local ui = require("harneov.ui")
 local M = {}
 local MAX_TEXT = 256 * 1024
 local MAX_IMAGE = 10 * 1024 * 1024

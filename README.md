@@ -1,42 +1,120 @@
-# codex-native.nvim
+# harneov.nvim
 
-Run Codex from a Neovim buffer. Quote part of a file or an earlier answer,
-ask a follow-up, plan a change, inspect commands, compare patches and fork
-a conversation to explore a different approach. Move the chat between
-splits, a float and your editing window without starting over.
+**Bring your harness into Neovim.**
 
-This independent frontend uses the local
-[Codex app server](https://developers.openai.com/codex/app-server/) over stdio
-and shares the CLI's sign-in, project settings and session history. Tested
-with codex-cli 0.180.0 and Neovim 0.13 on Linux.
+Harneov lets you work with an AI agent in a Neovim buffer. Select a passage
+to ask a question, inspect a patch, or open a side chat to explore an idea
+without losing your place. Read equations, plots and code alongside your files.
 
-**Upgrading from codex-math.nvim** · Keep your existing local spec and
-restart Neovim. The old `require("codex_math")` entry point, chat filetype
-and commands still work. Visual **Space a q** now opens ordinary chat.
+**Codex is the first supported harness.** Harneov is an independent frontend
+for the local [Codex app server](https://developers.openai.com/codex/app-server/).
+It shares your CLI sign-in, project settings and session history. Tested with
+codex-cli 0.180.0 and Neovim 0.13 on Linux.
+
+[Install](#installation) · [Shortcuts](#quick-start) · [Demo](#try-the-rendering-demo) · [Configuration](#options-and-permissions) · [MIT license](LICENSE)
+
+## Installation
+
+Use Neovim 0.11 or newer and install the [Codex CLI](https://developers.openai.com/codex/cli/)
+on the machine running Neovim. Check `codex --version` and `codex login status`
+in your terminal. Run `codex login` if needed.
+
+### Recommended setup with lazy.nvim or LazyVim
+
+Use a recent [lazy.nvim](https://github.com/folke/lazy.nvim) with its default
+package support enabled. Add this entry to your plugin list. In LazyVim,
+save the following as `~/.config/nvim/lua/plugins/harneov.lua`.
+
+```lua
+return {
+  {
+    "xing-phys/harneov.nvim",
+    version = "v0.3.0",
+    opts = { layout = "vsplit", math = true, images = true },
+  },
+}
+```
+
+The bundled [lazy.lua](lazy.lua) supplies the shortcuts and UI dependencies.
+Prepare the tools below before installation, then restart Neovim and run
+`:Lazy install` if needed. Install missing parsers with
+`:TSInstall markdown markdown_inline latex`. Restart after installation
+and open a project. Press **Space a c** or run `:Harneov`, then press **i**
+to compose and **Ctrl-S** to send. Run `:checkhealth harneov` after loading
+the plugin to verify your setup.
+
+### Recommended rendering plugins
+
+| Plugin | What it does | Setup |
+| --- | --- | --- |
+| [render-markdown.nvim](https://github.com/MeanderingProgrammer/render-markdown.nvim) | Headings, lists, quotes, code blocks and tables | Install the Markdown and Markdown inline parsers. The preset leaves equations to math-conceal. |
+| [math-conceal.nvim](https://github.com/pxwg/math-conceal.nvim) | Inline and displayed equations | The preset pins 0.2.4. Install Rust and Cargo for the automatic service build, or provide a matching `typst-concealer-service` on PATH. Install the LaTeX parser. |
+| [Snacks Image](https://github.com/folke/snacks.nvim/blob/main/docs/image.md) | Local plots and rendered diagrams | Install ImageMagick and use a terminal with Kitty graphics support, such as Ghostty or Kitty. Snacks math rendering is disabled. |
+
+For the full setup, install the build tools required by
+[nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter).
+MiTeX may download its Typst package on first use. If the equation service
+build failed, install Cargo, ensure Neovim can find it and run
+`:Lazy build math-conceal.nvim`. The renderer settings are in [lazy.lua](lazy.lua).
+If you already use these plugins, keep one setup per plugin and merge your
+preferences through lazy.nvim options.
+
+Install **ripgrep** for project file search and **which-key.nvim** for
+shortcut hints. For optional Mermaid previews, install Node.js and npm and
+add `build = "npm ci --ignore-scripts"` alongside `version` in the Harneov
+spec. Run `:Lazy build harneov.nvim` if the plugin is already installed.
+
+### Minimal setup without lazy.nvim
+
+Clone the release into Neovim's native package directory. This example uses
+the default data path on Linux.
+
+```sh
+git clone --branch v0.3.0 https://github.com/xing-phys/harneov.nvim.git \
+  ~/.local/share/nvim/site/pack/plugins/start/harneov.nvim
+```
+
+For a text-only setup, put this in your `init.lua`. Global leader shortcuts
+come from the Lazy preset, so define the ones you want yourself.
+
+```lua
+vim.cmd.packadd("harneov.nvim")
+require("harneov").setup({ math = false, images = false })
+vim.keymap.set("n", "<leader>ac", "<cmd>Harneov<CR>", { desc = "Open Codex" })
+vim.keymap.set("x", "<leader>aq", ":HarneovAsk<CR>", { desc = "Ask about selection" })
+```
+
+Harneov uses Neovim's effective working directory when opening a chat.
+It does not automatically send your current file or selection. The agent
+can access files according to its permissions. Review them with
+`:HarneovPermissions` before starting work.
 
 ## Quick start
 
+The tables use **Space** for `<leader>`. Substitute your own leader if it
+differs. Open `:help harneov` for an in-editor reference.
+
 | Action | LazyVim keys | Command |
 | --- | --- | --- |
-| Focus the most recent chat in the current directory | `Space a c` | `:Codex` |
+| Focus the most recent chat in the current directory | `Space a c` | `:Harneov` |
 | Show or hide the current chat | `Space a t` | `q` in chat hides it |
-| Switch between a float and the last split | `Space a f` | `:Codex float` opens a float |
-| Move chat to the right or below | `Space a v` / `Space a h` | `:Codex vsplit` / `:Codex split` |
-| Use the current window | `Space a b` | `:Codex buffer` |
-| Compose a prompt | `Space a q` | `:CodexAsk` |
-| Resume a saved chat | `Space a s` | `:CodexSessions` |
-| Inspect the latest patch | `Space a d` | `:CodexDiff` |
-| Choose permissions | `Space a p` | `:CodexPermissions` |
-| Start another chat | `Space a n` or `n` in chat | `:CodexNew` |
-| Start a chat in a second pane | | `:CodexNew vsplit` |
-| Search native actions | `Space a m` or `?` in chat | `:CodexMenu` |
-| Ask with selected text from a file or chat | Visual `Space a q` | `:CodexAsk` |
-| Quote an earlier reply in chat | Visual `Enter` | `:CodexAsk` |
-| Quote in a new side chat | Visual `Space a s` or `gS` in chat | `:CodexSide` |
-| Quote in an existing side chat | Visual `Space a S` or `S` in chat | `:CodexSides` |
-| Browse this conversation's side chats | `S` in chat | `:CodexSides` |
-| Return to the parent chat | `gP` in chat | `:CodexParent` |
-| Annotate or remove a quote | `Ctrl-G` in the composer | `:CodexContext` |
+| Switch between a float and the last split | `Space a f` | `:Harneov float` opens a float |
+| Move chat to the right or below | `Space a v` / `Space a h` | `:Harneov vsplit` / `:Harneov split` |
+| Use the current window | `Space a b` | `:Harneov buffer` |
+| Compose a prompt | `Space a q` | `:HarneovAsk` |
+| Resume a saved chat | `Space a s` | `:HarneovSessions` |
+| Inspect the latest patch | `Space a d` | `:HarneovDiff` |
+| Choose permissions | `Space a p` | `:HarneovPermissions` |
+| Start another chat | `Space a n` or `n` in chat | `:HarneovNew` |
+| Start a chat in a second pane | | `:HarneovNew vsplit` |
+| Search native actions | `Space a m` or `?` in chat | `:HarneovMenu` |
+| Ask with selected text from a file or chat | Visual `Space a q` | `:HarneovAsk` |
+| Quote an earlier reply in chat | Visual `Enter` | `:HarneovAsk` |
+| Quote in a new side chat | Visual `Space a s` or `gS` in chat | `:HarneovSide` |
+| Quote in an existing side chat | Visual `Space a S` or `S` in chat | `:HarneovSides` |
+| Browse this conversation's side chats | `S` in chat | `:HarneovSides` |
+| Return to the parent chat | `gP` in chat | `:HarneovParent` |
+| Annotate or remove a quote | `Ctrl-G` in the composer | `:HarneovContext` |
 
 With which-key installed, pause after **Space a** for the **AI agents** menu.
 The **❯_** entry opens Codex. Switching layouts keeps the conversation and
@@ -57,7 +135,7 @@ the conversation. A fork shares the same working directory and files.
 
 ## Try the rendering demo
 
-With the dependencies below already installed through lazy.nvim, run this from
+With the recommended plugins installed through lazy.nvim, run this from
 the checkout in Ghostty or Kitty.
 
 ```sh
@@ -65,54 +143,22 @@ nvim -n -i NONE -u tests/demo.lua
 ```
 
 The demo uses Python 3 to simulate a streamed answer. It never starts Codex.
-Look for four equations, a Markdown table, a diagram, a local link and a
-footnote. Send `show tools` to explore simulated activity and a patch. To preview a plot too, put a PNG named `oscillation.png`
+Look for four equations, a Markdown table, a local link and a footnote.
+Mermaid previews also require the optional npm dependencies. Send `show tools` to explore simulated activity and a patch. To preview a plot too, put a PNG named `oscillation.png`
 in the checkout. That fixture is optional and is not distributed. Exit with
 `:qa` and use a normal Neovim session for real conversations.
 
-## Install in LazyVim
-
-- Use Neovim 0.11 or newer. Install the Codex CLI on the machine running
-  Neovim and run `codex login` if needed. Verify with `codex login status`.
-- Install the **0.2.4** math-conceal render service. The spec assumes
-  `typst-concealer-service` is on PATH or built in the dependency checkout.
-  If needed, after installing dependencies, build it with
-  `cargo build --release --manifest-path ~/.local/share/nvim/lazy/math-conceal.nvim/service/Cargo.toml`.
-  MiTeX may need to download its Typst package on first use.
-- Install the `markdown`, `markdown_inline` and `latex` Tree-sitter parsers.
-  The spec requests them through nvim-treesitter. Install ImageMagick for
-  image conversion. Use a terminal with Kitty graphics support.
-- For the file picker install ripgrep. For Mermaid diagrams install Node.js
-  and run `npm ci --ignore-scripts` in this checkout. The optional renderer
-  runs locally without a browser or diagram service.
-
-Create `~/.config/nvim/lua/plugins/codex-native.lua` with the following line
-if the plugin is not already configured.
-Adjust the checkout path as needed.
-
-```lua
-return dofile(vim.fn.expand("~/Documents/neovim/lazy.lua"))
-```
-
-Restart Neovim. Use `:Lazy install` if dependencies are missing.
-Run `:Codex` in the project directory. The plugin uses the effective
-working directory (`:pwd`, including `:lcd` and `:tcd`) when opening a
-conversation. It does not automatically send the current file or selection.
-Codex can access the project according to its own configuration.
-
-### SSH
+## SSH
 
 Run both Neovim and Codex on the remote host. Snacks can transmit image
 data over SSH. **For equations**, the stock math-conceal 0.2.4 terminal
-transport sends a file path that a remote terminal cannot read. Keep your
-existing direct-transfer override at
-`~/.config/nvim/lua/math-conceal/image/terminal.lua` (`t=d`) when using SSH.
-This repository does not replace that module. If terminal detection times out
+transport sends a file path that a remote terminal cannot read. Graphical equations over SSH require a direct-transfer transport (`t=d`),
+which is not bundled. Use `math = false` to disable graphical equations. If terminal detection times out
 over SSH in Ghostty, try `SNACKS_GHOSTTY=1 nvim`.
 
 ## Files, tools and slash commands
 
-Submit a slash command in the composer or use `:CodexAsk /command`.
+Submit a slash command in the composer or use `:HarneovAsk /command`.
 Submit `/` or `/help` to browse the menu. Unknown commands stay local.
 Use `//` for a literal leading slash.
 
@@ -123,7 +169,7 @@ Use `//` for a literal leading slash.
    when Neovim mouse support is enabled.
 2. Press **Space a q** (or **Enter** in a chat selection). The composer
    opens with a quote preview above your draft. You can also type
-   `:CodexAsk` in Visual mode, keeping the automatic `'<,'>` range.
+   `:HarneovAsk` in Visual mode, keeping the automatic `'<,'>` range.
 3. Type your request and press **Ctrl-S**. For example, select a conclusion
    and ask “Do these data support diffusion?” Or select a sentence in an
    earlier answer and ask “Use this explanation to update the final paragraph
@@ -149,7 +195,7 @@ through the latest completed turn.
 **Ctrl-G** lets you add a note to an individual quote, edit an existing note,
 or remove an attachment. To collect several quotes, press **Esc** then **q**
 to set the draft aside and select another passage. The composer shows the
-latest quote and a count of other attachments. Use `:CodexAdd` with a range
+latest quote and a count of other attachments. Use `:HarneovAdd` with a range
 to queue text without opening the composer.
 
 Quotes go with the next message only. The plugin sends the exact selected
@@ -168,13 +214,13 @@ never saves a buffer or reloads a modified buffer when you quote it.
 
 | Composer | Ex command | Context |
 | --- | --- | --- |
-| `/attach [path]` | `:CodexAttach` | Project file or image |
-| `/buffer` | `:CodexBuffer` | Source buffer used to open the chat |
-| `/buffers` | `:CodexBuffers` | Chosen open buffer |
-| `/diagnostics` | `:CodexDiagnostics` | Source diagnostics with positions |
-| `/quickfix` | `:CodexQuickfix` | Quickfix entries |
-| `/skills` | `:CodexSkills` | A skill discovered by Codex |
-| `/context` | `:CodexContext` | Annotate quotes or remove attachments |
+| `/attach [path]` | `:HarneovAttach` | Project file or image |
+| `/buffer` | `:HarneovBuffer` | Source buffer used to open the chat |
+| `/buffers` | `:HarneovBuffers` | Chosen open buffer |
+| `/diagnostics` | `:HarneovDiagnostics` | Source diagnostics with positions |
+| `/quickfix` | `:HarneovQuickfix` | Quickfix entries |
+| `/skills` | `:HarneovSkills` | A skill discovered by Codex |
+| `/context` | `:HarneovContext` | Annotate quotes or remove attachments |
 
 In the composer, type `@no` and press **Tab** to complete `@note.typ` and
 include the file when you send. For a plain filename, type `no` and press
@@ -205,19 +251,19 @@ type. Actual image support varies by model.
 
 | Chat key | Composer | Ex command | Effect |
 | --- | --- | --- | --- |
-| | `/plan [request]` | `:CodexPlan` | Enter read-only Plan mode |
-| | `/default [request]` | `:CodexDefault` | Leave Plan mode |
-| `p` | `/steps` | `:CodexSteps` | Watch the reported checklist |
-| | `/steer guidance` | `:CodexSteer` | Guide a running general turn |
-| `Ctrl-C` | `/stop` | `:CodexStop` | Interrupt |
-| `t` | `/tools` | `:CodexTools` | Inspect activity and output |
-| | `/agents` | `:CodexAgents` | Monitor child agents |
-| `d` | `/diff` | `:CodexDiff` | Inspect the current or latest patch |
-| | `/changes` | `:CodexChanges` | Open changed files in quickfix |
-| | `/compare [path]` | `:CodexCompare` | Compare a file with Git HEAD in a diff tab |
-| | `/review [instructions]` | `:CodexReview` | Review uncommitted changes or a custom target |
-| | `/mcp` | `:CodexMCP` | List servers, authentication and tools |
-| | `/permissions` | `:CodexPermissions` | Choose a policy for later prompts |
+| | `/plan [request]` | `:HarneovPlan` | Enter read-only Plan mode |
+| | `/default [request]` | `:HarneovDefault` | Leave Plan mode |
+| `p` | `/steps` | `:HarneovSteps` | Watch the reported checklist |
+| | `/steer guidance` | `:HarneovSteer` | Guide a running general turn |
+| `Ctrl-C` | `/stop` | `:HarneovStop` | Interrupt |
+| `t` | `/tools` | `:HarneovTools` | Inspect activity and output |
+| | `/agents` | `:HarneovAgents` | Monitor child agents |
+| `d` | `/diff` | `:HarneovDiff` | Inspect the current or latest patch |
+| | `/changes` | `:HarneovChanges` | Open changed files in quickfix |
+| | `/compare [path]` | `:HarneovCompare` | Compare a file with Git HEAD in a diff tab |
+| | `/review [instructions]` | `:HarneovReview` | Review uncommitted changes or a custom target |
+| | `/mcp` | `:HarneovMCP` | List servers, authentication and tools |
+| | `/permissions` | `:HarneovPermissions` | Choose a policy for later prompts |
 
 Press **Enter** on an activity row to inspect it. **Backspace** returns
 to the list and **q** closes the panel. Details keep the most recent 64 KiB
@@ -231,14 +277,14 @@ reloaded.
 ## Conversations as buffers
 
 Each conversation has its own listed buffer, named after the chat. A unique
-`codex://` prefix keeps duplicate titles distinct. Use `:ls`, `:buffer` or
-your usual buffer picker. Rename the chat with `:CodexRename` to update its
+`harneov://` prefix keeps duplicate titles distinct. Use `:ls`, `:buffer` or
+your usual buffer picker. Rename the chat with `:HarneovRename` to update its
 buffer name too. Side chat names start with **↳**.
 
 Press **n** to start another chat in the same pane. The previous chat keeps
 its draft, quotes, model settings, activity and any running turn. Use
-`:CodexNew vsplit`, `:CodexNew split` or `:CodexNew float` to see two chats
-at once. From a file, `:Codex` and Visual **Space a q** target the chat you
+`:HarneovNew vsplit`, `:HarneovNew split` or `:HarneovNew float` to see two chats
+at once. From a file, `:Harneov` and Visual **Space a q** target the chat you
 most recently focused in that directory. Focus the intended chat before
 returning to the file to make a selection.
 
@@ -278,28 +324,28 @@ select. A dot marks the current choice.
 
 | Key | Command | Action |
 | --- | --- | --- |
-| **m** | `:CodexModel` | Choose a model from the connected Codex server |
-| **e** | `:CodexEffort` | Choose a reasoning effort supported by that model |
-| **s** | `:CodexSessions` | Focus an open chat or resume a saved chat for this directory |
-| **n** | `:CodexNew` | Start a fresh thread using the configured defaults |
+| **m** | `:HarneovModel` | Choose a model from the connected Codex server |
+| **e** | `:HarneovEffort` | Choose a reasoning effort supported by that model |
+| **s** | `:HarneovSessions` | Focus an open chat or resume a saved chat for this directory |
+| **n** | `:HarneovNew` | Start a fresh thread using the configured defaults |
 
 Use `/model`, `/effort`, `/sessions` and `/new` for the same pickers
 and actions from the composer.
 
 | Chat key | Composer | Ex command | Effect |
 | --- | --- | --- | --- |
-| `f` | `/fork` | `:CodexFork` | Branch from the latest completed turn |
-| `gF` | `/fork here` | `:CodexFork here` | Branch through the reply under the cursor |
-| | `/fork pick` | `:CodexFork pick` | Branch through a chosen completed turn |
-| `b` | `/branches` | `:CodexBranches` | Browse the conversation tree |
-| `gS` | `/side [question]` | `:CodexSide` | Start a side chat from the latest completed turn |
-| `S` | `/sides` | `:CodexSides` | Browse this chat's side chats |
-| `gP` | `/parent` | `:CodexParent` | Focus or reopen the parent |
-| | `/rename My title` | `:CodexRename` | Rename the current thread |
-| | `/status` | `:CodexStatus` | Inspect ID, policy and token counts |
-| | `/limits` | `:CodexLimits` | Inspect account limits and resets |
-| | `/compact` | `:CodexCompact` | Ask Codex to compact the context |
-| | `/cli` | `:CodexCLI` | Hand off to the official terminal UI |
+| `f` | `/fork` | `:HarneovFork` | Branch from the latest completed turn |
+| `gF` | `/fork here` | `:HarneovFork here` | Branch through the reply under the cursor |
+| | `/fork pick` | `:HarneovFork pick` | Branch through a chosen completed turn |
+| `b` | `/branches` | `:HarneovBranches` | Browse the conversation tree |
+| `gS` | `/side [question]` | `:HarneovSide` | Start a side chat from the latest completed turn |
+| `S` | `/sides` | `:HarneovSides` | Browse this chat's side chats |
+| `gP` | `/parent` | `:HarneovParent` | Focus or reopen the parent |
+| | `/rename My title` | `:HarneovRename` | Rename the current thread |
+| | `/status` | `:HarneovStatus` | Inspect ID, policy and token counts |
+| | `/limits` | `:HarneovLimits` | Inspect account limits and resets |
+| | `/compact` | `:HarneovCompact` | Ask Codex to compact the context |
+| | `/cli` | `:HarneovCLI` | Hand off to the official terminal UI |
 
 The top bar shows the model, effort and last six characters of the thread ID.
 Once Codex reports context usage, the bar estimates the percentage left from
@@ -313,7 +359,7 @@ uses the new model's default. These controls never edit `~/.codex/config.toml`.
 
 ### Continue a conversation across Neovim and the CLI
 
-Open Neovim in the same working directory and run `:CodexSessions`. The
+Open Neovim in the same working directory and run `:HarneovSessions`. The
 picker shows open conversations first, then saved interactive sessions from
 the current Codex account on this host. Search by title, date, source or short ID. Select
 a session to restore its messages, math and local image previews, then press
@@ -325,31 +371,30 @@ desktop app may leave the previous chat open. If Neovim reports that the
 chat is open elsewhere, close it there or quit the desktop app, then press
 **s** in Neovim and select the chat again.
 
-Use `:CodexCLI` to release the native subscription and run `codex resume`
+Use `:HarneovCLI` to release the native subscription and run `codex resume`
 in a terminal tab. Exit the CLI normally to reload the native transcript.
 From an empty conversation the command starts the CLI independently.
 Use **s** afterwards to pick the saved session. Handoff requires the
 standard local command, normal mode and default policy. The CLI handles
 its own trust and authentication prompts.
 
-For a separate terminal, use `:echo b:codex_thread_id` in the chat to get
+For a separate terminal, use `:echo b:harneov_thread_id` in the chat to get
 its full ID. After the turn finishes, use `codex resume <thread-id>` from
 the same directory and Codex home. Finish in one client before switching
 to the other. Open chats do not live-sync across clients.
 
 Before CLI handoff, finish or interrupt the current turn, then send or clear
 your draft and attachments. If a history request fails, the previous
-conversation stays open. Use `:CodexReset` to discard the current chat's
+conversation stays open. Use `:HarneovReset` to discard the current chat's
 local state and start a new thread.
 
-### Existing manuscript commands
+### Manuscript revisions
 
-The former Visual **Space a a** and **Space a r** shortcuts and chat
-**r**, **a**, **x** mappings have been retired. For a reviewable replacement
-in an unsaved buffer, explicitly run `:CodexRevise` on a file selection.
+For a reviewable replacement in an unsaved buffer, run `:HarneovRevise`
+on a file selection.
 Only this command requests a structured, read-only proposal. Review the
-wording, then use `:CodexApply` for one undoable buffer edit or
-`:CodexDismiss` to discard it. Run `:CodexDismiss` again to release the
+wording, then use `:HarneovApply` for one undoable buffer edit or
+`:HarneovDismiss` to discard it. Run `:HarneovDismiss` again to release the
 highlight before CLI handoff. Applying fails if the original text
 changed or its buffer closed. Ordinary chat never resends the highlighted
 passage automatically.
@@ -358,14 +403,14 @@ passage automatically.
 
 | Command | Action |
 | --- | --- |
-| `:Codex` | Open or focus the session, initially in a vertical split |
-| `:Codex split` or `:Codex vsplit` | Move it below or to the right |
-| `:Codex float` | Move it into a centered floating window |
-| `:Codex buffer` | Show it like a file in the current window |
-| `:CodexAsk` | Open the multiline composer |
-| `:CodexAsk Explain the dispersion relation` | Send a single prompt |
-| `:CodexStop` | Interrupt the active turn |
-| `:CodexReset` | Discard the local transcript and draft and start a fresh thread |
+| `:Harneov` | Open or focus the session, initially in a vertical split |
+| `:Harneov split` or `:Harneov vsplit` | Move it below or to the right |
+| `:Harneov float` | Move it into a centered floating window |
+| `:Harneov buffer` | Show it like a file in the current window |
+| `:HarneovAsk` | Open the multiline composer |
+| `:HarneovAsk Explain the dispersion relation` | Send a single prompt |
+| `:HarneovStop` | Interrupt the active turn |
+| `:HarneovReset` | Discard the local transcript and draft and start a fresh thread |
 
 Press **i** or **Enter** in the transcript to compose. In Insert mode,
 **Enter** inserts a newline. Send with **Ctrl-S** or **Esc** then **Enter**.
@@ -373,7 +418,7 @@ Use **Esc** then **q** to put the draft aside. Reopen the composer to continue.
 
 In the transcript, **Ctrl-C** interrupts generation and **q** hides the chat.
 Scroll up to read history and press **G** to follow the latest reply.
-Use `:ls` and `:buffer` or a buffer picker to find the listed `codex://` buffer.
+Use `:ls` and `:buffer` or a buffer picker to find the listed `harneov://` buffer.
 
 **q** hides the window and leaves the chat running. Use **`:bd`** in the
 transcript to close its local session and discard its draft and attachments.
@@ -422,11 +467,11 @@ Only completed replies trigger figure previews.
 
 ### Options and permissions
 
-To customize the local spec, use this instead of the one-line installation.
+The following options can be passed to `require("harneov").setup()` or used
+as the `opts` table in your Lazy spec.
 
 ```lua
-local specs = dofile(vim.fn.expand("~/Documents/neovim/lazy.lua"))
-specs[1].opts = {
+require("harneov").setup({
   layout = "float", -- "vsplit", "split", "float", or "buffer"
   cmd = { "codex", "app-server" },
   math = true,
@@ -436,8 +481,7 @@ specs[1].opts = {
   -- effort = "high", -- must be supported by the selected model
   -- sandbox = "read-only",
   -- approval_policy = "on-request",
-}
-return specs
+})
 ```
 
 General chat inherits the Codex configuration. Actions allowed by the
@@ -455,8 +499,9 @@ on the installed app-server protocol.
 
 ## Checks
 
-After loading the plugin, run `:checkhealth codex_native`. For renderer
-diagnostics use `:checkhealth math-conceal` and `:checkhealth snacks`.
+After loading the plugin, run `:checkhealth harneov`. For renderer
+diagnostics use `:checkhealth render-markdown`, `:checkhealth math-conceal`
+and `:checkhealth snacks`.
 If Codex cannot start, check `:echo exepath('codex')` inside Neovim.
 
 Run the offline integration suite from the repository root with Python 3

@@ -4,23 +4,26 @@ local root = vim.fn.getcwd()
 vim.o.loadplugins = true
 vim.opt.rtp:prepend(vim.fn.stdpath("data") .. "/lazy/lazy.nvim")
 require("lazy").setup({
-  spec = dofile(root .. "/lazy.lua"),
+  spec = { { "xing-phys/harneov.nvim", dir = root } },
+  pkg = { cache = vim.fn.tempname() },
   lockfile = vim.fn.tempname(),
   install = { missing = false },
   checker = { enabled = false },
   change_detection = { enabled = false },
 })
-require("lazy").load({ plugins = { "codex-native.nvim" } })
+assert(vim.fn.exists(":Harneov") == 2 and vim.fn.exists(":HarneovSessions") == 2)
+assert(vim.fn.maparg("<leader>ac", "n") ~= "")
+require("lazy").load({ plugins = { "harneov.nvim" } })
 local md = require("render-markdown")
 local state = require("render-markdown.state")
 assert(vim.tbl_isempty(state.validate()), vim.inspect(state.validate()))
-local render = require("codex_native.render")
+local render = require("harneov.render")
 local project = vim.fn.tempname()
 vim.fn.mkdir(project, "p")
 vim.fn.writefile({}, project .. "/test-plot.png")
-local view = require("codex_native.view").new(project, { images = true, math = true })
+local view = require("harneov.view").new(project, { images = true, math = true })
 local buf = view.buf
-require("codex_native.window").show(view, "split")
+require("harneov.window").show(view, "split")
 render.attach(view)
 assert(md.get(buf) and not state.get(buf).latex.enabled)
 assert(view.math and vim.b[buf].snacks_image_attached)
@@ -66,7 +69,7 @@ local function check()
   assert(vim.wait(1500, function()
     return #marks("render-markdown.nvim") > 10
   end))
-  assert(#marks("codex_native.markdown") == 0, "duplicate table padding")
+  assert(#marks("harneov.markdown") == 0, "duplicate table padding")
   assert(previews == 1)
   assert(table.concat(api.nvim_buf_get_lines(buf, 4, -2, false), "\n") == text)
   assert(vim.wo[view.win].conceallevel == 2 and vim.wo[view.win].concealcursor == "nc")
@@ -77,4 +80,4 @@ check()
 render.detach(view)
 assert(previews == 0)
 vim.fn.delete(project, "rf")
-print("codex_native: rich Markdown integration passed")
+print("harneov: rich Markdown integration passed")

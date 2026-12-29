@@ -1,5 +1,5 @@
 local api = vim.api
-local context = require("codex_native.context")
+local context = require("harneov.context")
 local M = {}
 
 local function geometry(input)
@@ -163,10 +163,10 @@ function M.compose(session, revise)
     local buf = api.nvim_create_buf(false, true)
     view.draft = buf
     vim.bo[buf].bufhidden = "hide"
-    vim.bo[buf].filetype = "codex_input"
-    vim.b[buf].codex_cwd = session.cwd
-    vim.b[buf].codex_buffer = view.buf
-    require("codex_native.completion").setup(buf, session.cwd)
+    vim.bo[buf].filetype = "harneov_input"
+    vim.b[buf].harneov_cwd = session.cwd
+    vim.b[buf].harneov_buffer = view.buf
+    require("harneov.completion").setup(buf, session.cwd)
     local function close()
       vim.cmd.stopinsert()
       if owns(view.input, buf) then
@@ -175,7 +175,7 @@ function M.compose(session, revise)
     end
     local function submit()
       local prompt = table.concat(api.nvim_buf_get_lines(buf, 0, -1, true), "\n")
-      return require("codex_native.commands").submit(session, prompt, view.draft_revise, function()
+      return require("harneov.commands").submit(session, prompt, view.draft_revise, function()
         view.draft_revise = false
         api.nvim_buf_set_lines(buf, 0, -1, true, { "" })
         close()
@@ -195,7 +195,7 @@ function M.compose(session, revise)
         if action == "menu" then
           close()
         end
-        require("codex_native.commands").run(session, action)
+        require("harneov.commands").run(session, action)
       end, { buffer = buf, desc = "Codex " .. action })
     end
     vim.keymap.set({ "i", "n" }, "<C-s>", submit, { buffer = buf, desc = "Send to Codex" })

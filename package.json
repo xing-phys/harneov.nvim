@@ -1,8 +1,9 @@
 {
-  "name": "codex-native.nvim",
+  "name": "harneov.nvim",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Optional local diagram renderer for codex-native.nvim",
+  "description": "Optional local diagram renderer for harneov.nvim",
   "dependencies": {
     "@resvg/resvg-js": "2.6.2",
     "beautiful-mermaid": "1.1.3"

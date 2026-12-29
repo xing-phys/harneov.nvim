@@ -106,7 +106,7 @@ saved = {
     "old": record("old", "Early notes", [user("Earlier question"),
                                          dict(type="agentMessage", text="Earlier answer")], "legacy"),
 }
-if os.getenv("CODEX_MATH_TEST_ERRORS"):
+if os.getenv("HARNEOV_TEST_ERRORS"):
     locked = True
     saved["session-04499e"] = record("session-04499e", "Desktop chat", [])
     saved["broken"] = record("broken", "History error", [])

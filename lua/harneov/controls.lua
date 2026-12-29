@@ -1,11 +1,11 @@
-local history = require("codex_native.history")
+local history = require("harneov.history")
 local M = {}
 
 local function warn(message)
   vim.notify(message, vim.log.levels.WARN)
 end
 
-local pick = require("codex_native.ui").pick
+local pick = require("harneov.ui").pick
 
 local function marked(active, text)
   return (active and "●  " or "   ") .. text
@@ -98,7 +98,7 @@ local function tree(threads)
 end
 
 local function thread_picker(session, rows, valid, action, quote)
-  local native = require("codex_native")
+  local native = require("harneov")
   local sides = action == "sides"
   local owner = sides and session.thread or nil
   local threads, seen = {}, {}
@@ -156,7 +156,7 @@ end
 function M.open(session, action, quote)
   local threads = action == "sessions" or action == "branches" or action == "sides"
   if session.client.closed then
-    return warn("Codex disconnected. Use :CodexReset.")
+    return warn("Codex disconnected. Use :HarneovReset.")
   end
   if (session.busy and not threads) or session.switching then
     return warn("Wait for Codex to finish first.")
@@ -169,7 +169,7 @@ function M.open(session, action, quote)
   end
 
   if action == "sides" and quote then
-    local native = require("codex_native")
+    local native = require("harneov")
     local open = native.live(session.cwd, session.thread)
     if #open == 1 then
       return native.navigate(session, { id = open[1].thread }, { beside = true, quote = quote })

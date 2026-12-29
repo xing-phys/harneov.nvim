@@ -1,7 +1,7 @@
 -- Rebuild a transcript from Codex history. Only display data is recovered:
 -- an old proposed edit must never become an actionable buffer selection.
-local activity = require("codex_native.activity")
-local context = require("codex_native.context")
+local activity = require("harneov.activity")
+local context = require("harneov.context")
 local M = {}
 
 function M.title(thread)

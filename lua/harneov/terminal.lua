@@ -1,6 +1,6 @@
 -- User-initiated handoff for capabilities only available in the official TUI.
 local api = vim.api
-local ui = require("codex_native.ui")
+local ui = require("harneov.ui")
 local M = {}
 function M.open(s)
   if not s:can_handoff() then

@@ -1,5 +1,5 @@
 local api = vim.api
-local ui = require("codex_native.ui")
+local ui = require("harneov.ui")
 local M = {}
 local icons =
   { completed = "✓", failed = "✗", declined = "×", inProgress = "●", interrupted = "■" }
@@ -138,7 +138,7 @@ function M.paint(s, rec)
     view.tools[rec.row] = rec
   end
   rec.mark =
-    api.nvim_buf_set_extmark(view.buf, api.nvim_create_namespace("codex_native.tool"), rec.row - 1, 0, {
+    api.nvim_buf_set_extmark(view.buf, api.nvim_create_namespace("harneov.tool"), rec.row - 1, 0, {
       id = rec.mark,
       virt_text = {
         { "▸ ", "Identifier" },
@@ -192,7 +192,7 @@ function M.event(s, method, p)
   local rec = s.logs[p.itemId]
   if method == "item/started" or method == "item/completed" then
     if p.item.type == "fileChange" and method == "item/completed" and p.item.status == "completed" then
-      require("codex_native.editor").refresh(s, p.item.changes)
+      require("harneov.editor").refresh(s, p.item.changes)
     end
     rec = register(s, p.item, method == "item/completed")
     if not rec then
@@ -262,7 +262,7 @@ function M.detail(s, rec)
   end)
   if rec.path then
     p.key("gf", function()
-      require("codex_native.editor").jump(s, rec.path)
+      require("harneov.editor").jump(s, rec.path)
     end)
   end
 end
@@ -286,7 +286,7 @@ function M.show(s, kind)
       for i = api.nvim_win_get_cursor(0)[1], 1, -1 do
         local path = api.nvim_buf_get_lines(p.buf, i - 1, i, false)[1]:match("^%+%+%+ (.+)$")
         if path then
-          return require("codex_native.editor").jump(s, (path:gsub("^b/", "")))
+          return require("harneov.editor").jump(s, (path:gsub("^b/", "")))
         end
       end
     end)
@@ -334,7 +334,7 @@ function M.show(s, kind)
           if not detail.valid() then
             return
           end
-          require("codex_native.history").load(s.client, result.thread, function(messages, err)
+          require("harneov.history").load(s.client, result.thread, function(messages, err)
             if not detail.valid() then
               return
             end

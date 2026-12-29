@@ -1,8 +1,8 @@
-local ui = require("codex_native.ui")
-local controls = require("codex_native.controls")
-local catalog = require("codex_native.catalog")
-local context = require("codex_native.context")
-local activity = require("codex_native.activity")
+local ui = require("harneov.ui")
+local controls = require("harneov.controls")
+local catalog = require("harneov.catalog")
+local context = require("harneov.context")
+local activity = require("harneov.activity")
 local M = {}
 
 local function panel(s, title, lines)
@@ -174,7 +174,7 @@ local function branch(s, spec)
     spec.before_turn = s.turn
   end
   spec.fork = true
-  return require("codex_native").navigate(s, { id = s.thread, historyMode = s.history_mode }, spec)
+  return require("harneov").navigate(s, { id = s.thread, historyMode = s.history_mode }, spec)
 end
 
 function M.from_reply(s, action, quote, prompt)
@@ -205,7 +205,7 @@ local function parent(s)
   if not id then
     return ui.warn("This conversation has no parent.")
   end
-  local native = require("codex_native")
+  local native = require("harneov")
   if native.find(s.cwd, id) then
     return native.navigate(s, { id = id })
   end
@@ -253,7 +253,7 @@ local function fork(s, arg)
           if turn.status == "completed" and title then
             table.insert(choices, {
               id = turn.id,
-              label = turn.id:sub(-6) .. "  " .. require("codex_native.history")
+              label = turn.id:sub(-6) .. "  " .. require("harneov.history")
                 .title({ preview = title })
                 :sub(1, 200),
             })
@@ -299,7 +299,7 @@ local function menu(s)
     end
   end
   ui.pick(
-    "Codex · commands",
+    "Harneov · commands",
     choices,
     ui.scoped(s, function(c)
       if c.action == "steer" then
@@ -321,7 +321,7 @@ end
 local handlers = {
   menu = menu,
   new = function(s, arg)
-    return require("codex_native").new(s, arg)
+    return require("harneov").new(s, arg)
   end,
   fork = fork,
   parent = parent,
@@ -335,10 +335,10 @@ local handlers = {
   mcp = mcp,
   permissions = permission,
   context = context.manage,
-  compare = require("codex_native.editor").compare,
-  changes = require("codex_native.editor").quickfix,
+  compare = require("harneov.editor").compare,
+  changes = require("harneov.editor").quickfix,
   cli = function(s)
-    require("codex_native.terminal").open(s)
+    require("harneov.terminal").open(s)
   end,
   steer = function(s, arg)
     s:steer(arg)
@@ -414,7 +414,7 @@ function M.run(s, action, arg)
   end
   if not local_action[action] then
     if s.client.closed then
-      return ui.warn("Codex disconnected. Use :CodexReset.")
+      return ui.warn("Codex disconnected. Use :HarneovReset.")
     end
     if not s.thread then
       s.after_connect = function()

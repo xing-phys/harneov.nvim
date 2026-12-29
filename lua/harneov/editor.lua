@@ -1,6 +1,6 @@
 local api = vim.api
-local ui = require("codex_native.ui")
-local context = require("codex_native.context")
+local ui = require("harneov.ui")
+local context = require("harneov.context")
 local M = {}
 
 -- Honor autoread for reported patches. Never reload a dirty buffer.
@@ -26,7 +26,7 @@ function M.jump(s, name, row, col)
   local buf = context.loaded(path) or vim.fn.bufadd(path)
   local win = vim.fn.bufwinid(buf)
   if s.view.layout == "float" then
-    require("codex_native.window").hide(s.view)
+    require("harneov.window").hide(s.view)
   end
   if win ~= -1 and api.nvim_win_is_valid(win) then
     api.nvim_set_current_win(win)
@@ -142,7 +142,7 @@ function M.quickfix(s)
   end)
   vim.fn.setqflist({}, " ", { title = "Codex changes", items = items })
   if s.view.layout == "float" then
-    require("codex_native.window").hide(s.view)
+    require("harneov.window").hide(s.view)
   end
   vim.cmd.copen()
 end
