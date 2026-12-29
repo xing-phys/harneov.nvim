@@ -102,7 +102,7 @@ wait(function()
   return warnings
 end)
 assert(not codex.find(s.cwd, "shared"), "Failed resume blocked retry")
-assert(warnings:find("Desktop chat is open in another app. Close it there to continue here.", 1, true))
+assert(warnings == "shared is open in another app. Close it there to continue here.")
 assert(codex.current() == original and transcript() == saved)
 choose("CodexSessions", "Desktop chat")
 change_chat()
