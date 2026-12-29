@@ -261,7 +261,7 @@ function M.navigate(from, target, spec)
       api.nvim_buf_delete(view.buf, { force = true })
       if target and not spec.fork and err:find("already has an active writer", 1, true) then
         return vim.notify(
-          target.id .. " is open in another app. Close it there to continue here.",
+          target.id:sub(-6) .. " is open in another app. Close it there to continue here.",
           vim.log.levels.WARN
         )
       end
