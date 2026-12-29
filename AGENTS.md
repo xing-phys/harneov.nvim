@@ -1,1 +1,1 @@
-Automatically commit your changes after completing each task.
+Automatically commit and push your changes after completing each task.
