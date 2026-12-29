@@ -54,6 +54,7 @@ for _, layout in ipairs({ "split", "vsplit", "buffer", "float", "buffer" }) do
   vim.cmd("Harneov " .. layout)
   assert(api.nvim_get_current_buf() == buf)
   assert(s == plugin.open() and view.layout == layout)
+  assert(vim.wo.number and not vim.wo.relativenumber)
   assert(#api.nvim_list_wins() == (layout == "buffer" and 1 or 2))
   api.nvim_exec_autocmds("VimResized", {})
 end
@@ -126,6 +127,29 @@ wait(function()
 end)
 assert(fresh.thread ~= s.thread and not api.nvim_buf_is_valid(buf))
 assert(not api.nvim_buf_is_valid(draft))
+local transcript = fresh.view
+local function prompt_color(row)
+  for _, mark in ipairs(vim.inspect_pos(transcript.buf, row, 0).extmarks) do
+    if mark.ns == "harneov" then
+      return mark.hl_group
+    end
+  end
+end
+local messages = {
+  { label = "You", text = "First line\nSecond line" },
+  { label = "Codex", text = "Plain reply" },
+}
+transcript:restore({})
+for _, message in ipairs(messages) do
+  transcript:message(message.label, message.text)
+end
+local function check_colors()
+  assert(prompt_color(4) == "Identifier" and prompt_color(5) == "Identifier")
+  assert(not prompt_color(8))
+end
+check_colors()
+transcript:restore(messages)
+check_colors()
 api.nvim_buf_delete(fresh.view.buf, { force = true })
 assert(fresh.client.closed)
 vim.fn.delete(tmp, "rf")

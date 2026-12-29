@@ -111,7 +111,7 @@ function M.configure(view, win)
   if view.winbar then
     wo.winbar = view.winbar
   end
-  wo.number, wo.relativenumber, wo.signcolumn = false, false, "no"
+  wo.number, wo.relativenumber, wo.signcolumn = true, false, "no"
   wo.wrap, wo.linebreak, wo.breakindent = true, true, true
   wo.foldenable, wo.spell, wo.cursorline = false, false, false
   wo.conceallevel, wo.concealcursor = 2, "nc"

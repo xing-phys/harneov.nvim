@@ -119,17 +119,30 @@ function View:status(value)
   })
 end
 
-local colors = { You = "Identifier", Codex = "Title", Error = "DiagnosticError", Image = "Special" }
+local prompts = { You = true, ["Revision request"] = true, ["Guidance sent during turn"] = true }
+local colors = { Codex = "Title", Error = "DiagnosticError", Image = "Special" }
 
-function View:label(row, label, turn)
+function View:label(row, label, turn, end_row)
   table.insert(self.headers, { row = row, label = label, turn = turn })
+  local prompt = prompts[label]
+  local color = prompt and "Identifier" or colors[label] or "Comment"
   api.nvim_buf_set_extmark(self.buf, ns, row, 0, {
     end_col = #label,
-    hl_group = colors[label] or "Comment",
+    hl_group = color,
     priority = 200,
-    virt_text = { { label == "You" and "› " or "◆ ", colors[label] or "Comment" } },
+    virt_text = { { prompt and "› " or "◆ ", color } },
     virt_text_pos = "inline",
   })
+  if prompt then
+    -- Keep Markdown syntax visible and exclude replies inserted at the boundary.
+    api.nvim_buf_set_extmark(self.buf, ns, row + 2, 0, {
+      end_row = end_row,
+      end_col = 0,
+      end_right_gravity = false,
+      hl_group = color,
+      priority = 90,
+    })
+  end
 end
 
 -- Use actual message boundaries, including restored replies. Markdown may
@@ -171,9 +184,10 @@ function View:restore(messages)
       message.row = #content
     else
       local label = message.label:gsub("%c", " ")
-      table.insert(marks, { #content + 1, label, message.turn })
+      local row = #content + 1
       vim.list_extend(content, { "", label, "" })
       vim.list_extend(content, lines(message.text))
+      table.insert(marks, { row, label, message.turn, #content })
     end
   end
   table.insert(content, "")
@@ -185,7 +199,7 @@ function View:restore(messages)
   self:replace(0, -1, content)
   api.nvim_buf_set_extmark(self.buf, ns, 0, 0, { end_col = 5, hl_group = "Title" })
   for _, mark in ipairs(marks) do
-    self:label(mark[1], mark[2], mark[3])
+    self:label(mark[1], mark[2], mark[3], mark[4])
   end
   for _, win in ipairs(vim.fn.win_findbuf(self.buf)) do
     api.nvim_win_set_cursor(win, { #content, 0 })
@@ -200,7 +214,7 @@ function View:message(label, text, turn)
   local content = { "", label, "" }
   vim.list_extend(content, lines(text))
   self:replace(start, start, content)
-  self:label(start + 1, label, turn)
+  self:label(start + 1, label, turn, start + #content)
   if label == "Image" then
     render.images(self, start + 3, start + #content, text)
   end
