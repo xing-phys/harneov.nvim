@@ -36,9 +36,9 @@ def answer(text):
     done("completed")
 
 
-sample = r"""**Damped oscillator** · α
+sample = r"""## Damped oscillator · α
 
-For $t>0$ and \(\gamma>0\), the envelope decays.
+For $t>0$ and \(\gamma>0\), the **envelope** decays.
 
 \[
 x(t)=A e^{-\gamma t}\cos(\omega t)
@@ -49,6 +49,8 @@ $$
 $$
 
 ![Oscillation](oscillation.png)
+
+### Parameters
 
 | Quantity | Role |
 | --- | --- |

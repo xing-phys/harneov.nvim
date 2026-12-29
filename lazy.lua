@@ -19,7 +19,7 @@ return {
       { "<leader>aq", ":CodexAsk<CR>", mode = "x", silent = true, desc = "Ask Codex about selection" },
     },
     opts = { layout = "vsplit" },
-    dependencies = { "math-conceal.nvim", "snacks.nvim" },
+    dependencies = { "math-conceal.nvim", "snacks.nvim", "render-markdown.nvim" },
   },
   {
     "pxwg/math-conceal.nvim",
@@ -43,6 +43,64 @@ return {
     end,
   },
   { "folke/snacks.nvim", opts = { image = { enabled = true } } },
+  {
+    "MeanderingProgrammer/render-markdown.nvim",
+    ft = { "markdown", "codex_math" },
+    opts = function(_, opts)
+      -- The transcript is Markdown, but the composer and tool windows are plain text.
+      vim.treesitter.language.register("markdown", "codex_math")
+      opts.file_types = opts.file_types or { "markdown" }
+      if not vim.tbl_contains(opts.file_types, "codex_math") then
+        table.insert(opts.file_types, "codex_math")
+      end
+      opts.overrides = opts.overrides or {}
+      local ft = opts.overrides.filetype or {}
+      opts.overrides.filetype = ft
+      ft.markdown = vim.tbl_deep_extend("keep", ft.markdown or {}, { latex = { enabled = false } })
+      ft.codex_math = vim.tbl_deep_extend("force", ft.codex_math or {}, {
+        render_modes = true,
+        anti_conceal = { enabled = false },
+        sign = { enabled = false },
+        latex = { enabled = false },
+        win_options = {
+          conceallevel = { default = 2, rendered = 2 },
+          concealcursor = { default = "nc", rendered = "nc" },
+        },
+        heading = {
+          position = "inline",
+          icons = { "▎ ", "│ ", "· ", "· ", "· ", "· " },
+          backgrounds = { "CursorLine", "CursorLine", "Normal" },
+          foregrounds = { "Title", "Function", "Identifier" },
+        },
+        code = {
+          disable = { "mermaid" },
+          language_icon = false,
+          language_pad = 1,
+          left_pad = 1,
+          border = "hide",
+          highlight = "CursorLine",
+          highlight_border = "CursorLine",
+          language_border = " ",
+          highlight_inline = "ColorColumn",
+        },
+        bullet = { icons = { "•", "◦", "–" }, highlight = "Special" },
+        quote = { icon = "│", highlight = { "Comment" }, repeat_linebreak = true },
+        checkbox = { unchecked = { icon = "☐ " }, checked = { icon = "✓ " } },
+        link = { hyperlink = "↗ ", image = "", image_custom = false, footnote = { icon = "" } },
+        pipe_table = { border_virtual = true, head = "Title", row = "Normal" },
+      })
+      opts.on = opts.on or {}
+      local attach = opts.on.attach
+      opts.on.attach = function(ctx)
+        if vim.bo[ctx.buf].filetype == "codex_math" then
+          vim.b[ctx.buf].codex_render_markdown = true
+        end
+        if attach then
+          attach(ctx)
+        end
+      end
+    end,
+  },
   {
     "nvim-treesitter/nvim-treesitter",
     opts = { ensure_installed = { "markdown", "markdown_inline", "latex" } },

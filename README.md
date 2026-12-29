@@ -375,12 +375,19 @@ restarting Neovim.
 **gf** follows a project file link, `file.jl:42:3` location or footnote.
 **gx** opens a web link. Double-click a link or activity row to inspect it.
 Press **yc** inside a code fence to copy its contents to the unnamed register.
-Markdown tables use virtual padding. Mermaid fences can render inline
-diagrams. Unsupported diagrams leave the source intact.
+
+The Lazy spec installs [render-markdown.nvim](https://github.com/MeanderingProgrammer/render-markdown.nvim)
+for Markdown files and chat. The chat style uses your colorscheme for headings,
+lists, quotes, code blocks and bordered tables. Run `:RenderMarkdown buf_toggle`
+in chat to toggle these decorations. The composer stays plain text. Without
+the renderer, Codex uses Tree-sitter highlighting and its own table padding.
+Mermaid diagrams use the local renderer and keep their source available.
 
 [math-conceal.nvim](https://github.com/pxwg/math-conceal.nvim) renders
 equations while text arrives. [Snacks Image](https://github.com/folke/snacks.nvim/blob/main/docs/image.md)
-places figures in completed messages.
+places figures in completed messages. The chat disables render-markdown’s
+LaTeX conversion and uses explicit Snacks placements so each figure appears
+only once. The underlying Markdown remains available for copying and quoting.
 
 Try this prompt in a directory containing a plot.
 
@@ -442,7 +449,8 @@ If Codex cannot start, check `:echo exepath('codex')` inside Neovim.
 
 Run the offline integration suite from the repository root with Python 3
 and Neovim. The rendering test also needs the Markdown parsers and optional
-Node dependencies. No model account or graphics terminal is needed.
+Node dependencies. The rich rendering test needs the installed Lazy plugins.
+No model account or graphics terminal is needed.
 
 ```sh
 nvim --headless -u NONE -i NONE -l tests/run.lua
@@ -453,4 +461,5 @@ nvim --headless -u NONE -i NONE -l tests/passage.lua
 nvim --headless -u NONE -i NONE -l tests/controls.lua
 nvim --headless -u NONE -i NONE -l tests/native.lua
 nvim --headless -u NONE -i NONE -l tests/render.lua
+nvim --headless -u NONE -i NONE -l tests/rich.lua
 ```

@@ -94,9 +94,23 @@ local function pump(view, state)
   )
 end
 
+-- TextChanged only fires for the current buffer. Refresh visible background
+-- chats too, and bypass the debounce once the final text is authoritative.
+function M.refresh(buf, final)
+  if not vim.b[buf].codex_render_markdown then
+    return
+  end
+  local md = require("render-markdown")
+  if md.get(buf) then
+    md.render({ buf = buf, force = final })
+  end
+end
+
 local query
 function M.decorate(view, first, last, text, place)
-  if not (text:find("|", 1, true) or text:find("mermaid", 1, true)) then
+  M.refresh(view.buf, true)
+  local tables = not vim.b[view.buf].codex_render_markdown and text:find("|", 1, true)
+  if not tables and not text:find("mermaid", 1, true) then
     return
   end
   local parser = ts.get_parser(view.buf, "markdown")
@@ -123,7 +137,7 @@ function M.decorate(view, first, last, text, place)
     for id, list in pairs(match) do
       nodes[query.captures[id]] = list[1]
     end
-    if nodes.table then
+    if tables and nodes.table then
       table_layout(view.buf, nodes.table)
     elseif nodes.diagram and view.opts.images and view.opts.diagrams ~= false and M.available() then
       local r, _, end_row, end_col = nodes.diagram:range()

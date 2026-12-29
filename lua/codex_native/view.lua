@@ -73,13 +73,24 @@ end
 
 function View:status(value)
   self.state = value
-  local text = value .. "  ·  i ask  v Enter quote  G latest  q hide"
+  local status = {
+    { value, "Title" },
+    { "   i ", "Identifier" },
+    { "ask", "Comment" },
+    { "   s ", "Identifier" },
+    { "sessions", "Comment" },
+    { "   ? ", "Identifier" },
+    { "menu", "Comment" },
+    { "   q ", "Identifier" },
+    { "hide", "Comment" },
+  }
   if self.passage then
-    text = value
+    local text = value
       .. "   ·   "
       .. self.passage.label
       .. (self.passage.proposal and "   ·   :CodexApply" or "")
       .. "   ·   :CodexDismiss"
+    status = { { text, "Comment" } }
   end
   local extra = {}
   if self.parent then
@@ -91,26 +102,9 @@ function View:status(value)
   end
   self.footer = api.nvim_buf_set_extmark(self.buf, ns, api.nvim_buf_line_count(self.buf) - 1, 0, {
     id = self.footer,
-    virt_lines = vim.list_extend(extra, {
-      {
-        { "s ", "Identifier" },
-        { "sessions  ", "Comment" },
-        { "n ", "Identifier" },
-        { "new  ", "Comment" },
-        { "S ", "Identifier" },
-        { "side chats  ", "Comment" },
-        { "gS ", "Identifier" },
-        { "new side  ", "Comment" },
-        { "m ", "Identifier" },
-        { "model  ", "Comment" },
-        { "e ", "Identifier" },
-        { "effort  ", "Comment" },
-        { "? ", "Identifier" },
-        { "menu", "Comment" },
-      },
-    }),
+    virt_lines = extra,
     virt_lines_above = true,
-    virt_text = { { text, "Comment" } },
+    virt_text = status,
     virt_text_pos = "overlay",
   })
 end
@@ -123,7 +117,8 @@ function View:label(row, label, turn)
     end_col = #label,
     hl_group = colors[label] or "Comment",
     priority = 200,
-    virt_text = { { "  ────────────", "NonText" } },
+    virt_text = { { label == "You" and "› " or "◆ ", colors[label] or "Comment" } },
+    virt_text_pos = "inline",
   })
 end
 
@@ -212,6 +207,9 @@ function View:flush()
   local last = api.nvim_buf_line_count(self.buf) - 1
   local tail = api.nvim_buf_get_lines(self.buf, last - 1, last, true)[1]
   self:replace(last - 1, last, lines(tail .. delta))
+  if api.nvim_get_current_buf() ~= self.buf then
+    require("codex_native.markdown").refresh(self.buf, false)
+  end
 end
 
 function View:delta(id, text, turn)
@@ -264,6 +262,9 @@ function View.new(cwd, opts)
   self:set_title("New conversation")
   vim.bo[buf].bufhidden = "hide"
   vim.bo[buf].undolevels = -1
+  -- Reserve Snacks placements before FileType. Its automatic Markdown scanner
+  -- would duplicate our previews and bypass render.resolve's local-file checks.
+  vim.b[buf].snacks_image_attached = true
   vim.bo[buf].filetype = "codex_math"
   vim.b[buf].codex_cwd = cwd
   api.nvim_buf_set_lines(buf, 0, -1, false, { header(cwd), "" })
