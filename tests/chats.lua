@@ -5,9 +5,7 @@ vim.opt.rtp:prepend(root)
 vim.cmd.runtime("plugin/codex_math.lua")
 vim.g.mapleader = " "
 for _, key in ipairs(dofile(root .. "/lazy.lua")[1].keys) do
-  if key.mode == "x" then
-    vim.keymap.set("x", key[1], key[2], { silent = true })
-  end
+  vim.keymap.set(key.mode or "n", key[1], key[2], { silent = true })
 end
 local codex = require("codex_native")
 codex.setup({
@@ -66,7 +64,27 @@ wait(function()
   return main.name == "Dynamics / α"
 end)
 assert(vim.fn.expand("%:t") == "Dynamics ∕ α")
+-- Layout shortcuts must keep the same session and return to the previous split.
 local original = text(main)
+local function layout(key, expected)
+  api.nvim_feedkeys(" a" .. key, "mx", false)
+  assert(codex.current() == main and text(main) == original)
+  if expected then
+    assert(api.nvim_get_current_buf() == main.view.buf and main.view.layout == expected)
+    assert((api.nvim_win_get_config(0).relative ~= "") == (expected == "float"))
+  else
+    assert(#vim.fn.win_findbuf(main.view.buf) == 0)
+  end
+end
+layout("h", "split")
+layout("f", "float")
+layout("f", "split")
+layout("v", "vsplit")
+layout("f", "float")
+layout("t", nil)
+layout("t", "float")
+layout("f", "vsplit")
+layout("b", "buffer")
 local row = vim.fn.search("π final 1 early answer", "w")
 assert(row > 0)
 vim.cmd("normal 03wvegS")

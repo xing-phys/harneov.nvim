@@ -310,6 +310,23 @@ function M.open(layout)
   return open(cwd(), layout)
 end
 
+function M.toggle()
+  local s = current()
+  if s and window.visible(s.view) then
+    window.hide(s.view)
+    return
+  end
+  return M.open()
+end
+
+function M.toggle_float()
+  local s = current()
+  if s and s.view.layout == "float" then
+    return M.open(s.view.last_split or (opts.layout == "split" and "split" or "vsplit"))
+  end
+  return M.open("float")
+end
+
 function M.new(from, layout)
   if layout == "" then
     layout = nil

@@ -13,6 +13,16 @@ return {
     cmd = commands,
     keys = {
       { "<leader>ac", "<cmd>Codex<CR>", desc = "Open Codex" },
+      { "<leader>at", function() require("codex_native").toggle() end, desc = "Show or hide chat" },
+      { "<leader>af", function() require("codex_native").toggle_float() end, desc = "Switch float / split" },
+      { "<leader>av", "<cmd>Codex vsplit<CR>", desc = "Chat on the right" },
+      { "<leader>ah", "<cmd>Codex split<CR>", desc = "Chat below" },
+      { "<leader>ab", "<cmd>Codex buffer<CR>", desc = "Chat in current window" },
+      { "<leader>aq", "<cmd>CodexAsk<CR>", desc = "Ask Codex" },
+      { "<leader>an", "<cmd>CodexNew<CR>", desc = "New chat" },
+      { "<leader>as", "<cmd>CodexSessions<CR>", desc = "Resume chat" },
+      { "<leader>ad", "<cmd>CodexDiff<CR>", desc = "Inspect changes" },
+      { "<leader>ap", "<cmd>CodexPermissions<CR>", desc = "Permissions" },
       { "<leader>am", "<cmd>CodexMenu<CR>", desc = "Codex actions" },
       { "<leader>as", ":CodexSide<CR>", mode = "x", silent = true, desc = "Quote in new side chat" },
       { "<leader>aS", ":CodexSides<CR>", mode = "x", silent = true, desc = "Quote in existing side chat" },
@@ -20,6 +30,17 @@ return {
     },
     opts = { layout = "vsplit" },
     dependencies = { "math-conceal.nvim", "snacks.nvim", "render-markdown.nvim" },
+  },
+  {
+    "folke/which-key.nvim",
+    optional = true,
+    opts_extend = { "spec" },
+    opts = {
+      spec = {
+        { "<leader>a", group = "AI agents", mode = { "n", "x" }, icon = { icon = "󰚩", color = "cyan" } },
+        { "<leader>ac", icon = { icon = "❯_", color = "green" } },
+      },
+    },
   },
   {
     "pxwg/math-conceal.nvim",

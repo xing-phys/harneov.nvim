@@ -19,7 +19,15 @@ and commands still work. Visual **Space a q** now opens ordinary chat.
 | Action | LazyVim keys | Command |
 | --- | --- | --- |
 | Focus the most recent chat in the current directory | `Space a c` | `:Codex` |
-| Start another chat | `n` in chat | `:CodexNew` |
+| Show or hide the current chat | `Space a t` | `q` in chat hides it |
+| Switch between a float and the last split | `Space a f` | `:Codex float` opens a float |
+| Move chat to the right or below | `Space a v` / `Space a h` | `:Codex vsplit` / `:Codex split` |
+| Use the current window | `Space a b` | `:Codex buffer` |
+| Compose a prompt | `Space a q` | `:CodexAsk` |
+| Resume a saved chat | `Space a s` | `:CodexSessions` |
+| Inspect the latest patch | `Space a d` | `:CodexDiff` |
+| Choose permissions | `Space a p` | `:CodexPermissions` |
+| Start another chat | `Space a n` or `n` in chat | `:CodexNew` |
 | Start a chat in a second pane | | `:CodexNew vsplit` |
 | Search native actions | `Space a m` or `?` in chat | `:CodexMenu` |
 | Ask with selected text from a file or chat | Visual `Space a q` | `:CodexAsk` |
@@ -29,6 +37,10 @@ and commands still work. Visual **Space a q** now opens ordinary chat.
 | Browse this conversation's side chats | `S` in chat | `:CodexSides` |
 | Return to the parent chat | `gP` in chat | `:CodexParent` |
 | Annotate or remove a quote | `Ctrl-G` in the composer | `:CodexContext` |
+
+With which-key installed, pause after **Space a** for the **AI agents** menu.
+The **❯_** entry opens Codex. Switching layouts keeps the conversation and
+draft. From a split, **Space a f** remembers its orientation for the return trip.
 
 Press **i** in chat to compose and **Ctrl-S** to send. **Ctrl-P** opens
 the action menu, **Ctrl-F** picks a project file and **Ctrl-B** picks an

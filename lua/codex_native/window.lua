@@ -27,6 +27,10 @@ local function owns(win, buf)
   return win and api.nvim_win_is_valid(win) and api.nvim_win_get_buf(win) == buf
 end
 
+function M.visible(view)
+  return owns(view.win, view.buf) and api.nvim_win_get_tabpage(view.win) == api.nvim_get_current_tabpage()
+end
+
 function M.resize(view)
   if view.layout == "float" and owns(view.win, view.buf) then
     api.nvim_win_set_config(view.win, geometry(false))
@@ -91,6 +95,9 @@ function M.show(view, layout)
       config.win = -1
     end
     win = api.nvim_open_win(buf, true, config)
+  end
+  if layout == "split" or layout == "vsplit" then
+    view.last_split = layout
   end
   view.layout, view.win = layout, win
   M.configure(view, win)
