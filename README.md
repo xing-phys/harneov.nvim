@@ -164,6 +164,18 @@ never saves a buffer or reloads a modified buffer when you quote it.
 | `/skills` | `:CodexSkills` | A skill discovered by Codex |
 | `/context` | `:CodexContext` | Annotate quotes or remove attachments |
 
+In the composer, type `@no` and press **Tab** to complete `@note.typ` and
+include the file when you send. For a plain filename, type `no` and press
+**Tab** without the `@`. Plain text never opens the menu automatically.
+With the menu open, use **Ctrl-N** and **Ctrl-P** (or **Shift-Tab** for
+previous) to browse, **Tab** to accept, and **Esc** to cancel. Accept a
+directory to continue inside it. Paths with spaces are quoted automatically.
+
+Completion starts in the chat directory. Direct matches include ignored local
+files and list files before directories. If a bare filename prefix has no
+direct matches, ripgrep supplies fuzzy matches from the project using its
+normal ignore rules.
+
 Attachments are queued locally until you send the next message. Use
 `@main.tex` or `@"plots/run 1.png"` to include existing files directly
 in a prompt. The plugin reads loaded buffers in preference to disk. Mentions
@@ -434,6 +446,7 @@ Node dependencies. No model account or graphics terminal is needed.
 
 ```sh
 nvim --headless -u NONE -i NONE -l tests/run.lua
+nvim --headless -u NONE -i NONE -l tests/completion.lua
 nvim --headless -u NONE -i NONE -l tests/quotes.lua
 nvim --headless -u NONE -i NONE -l tests/chats.lua
 nvim --headless -u NONE -i NONE -l tests/passage.lua

@@ -158,6 +158,7 @@ function M.compose(session, revise)
     vim.bo[buf].filetype = "codex_input"
     vim.b[buf].codex_cwd = session.cwd
     vim.b[buf].codex_buffer = view.buf
+    require("codex_native.completion").setup(buf, session.cwd)
     local function close()
       vim.cmd.stopinsert()
       if owns(view.input, buf) then
@@ -179,6 +180,10 @@ function M.compose(session, revise)
       ["<C-g>"] = "context",
     }) do
       vim.keymap.set({ "i", "n" }, key, function()
+        if action == "menu" and vim.fn.pumvisible() == 1 then
+          api.nvim_feedkeys(vim.keycode("<C-p>"), "in", false)
+          return
+        end
         if action == "menu" then
           close()
         end
