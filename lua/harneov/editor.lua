@@ -43,26 +43,41 @@ function M.jump(s, name, row, col)
   end
 end
 
--- Check on each request so a running tmux session sees a reconnected Mac.
-local function open_url(url)
-  local socket = vim.fn.expand("~/.cache/harneov/browser.sock")
-  local hint = "Start the browser bridge on your Mac (see :help harneov-browser)."
-  if vim.uv.fs_stat(socket) then
-    local script = api.nvim_get_runtime_file("scripts/browser.py", false)[1]
-    if not script or vim.fn.executable("python3") == 0 then
-      return ui.warn("The browser bridge requires scripts/browser.py and Python 3.")
-    end
-    vim.system({ "python3", script, "send" }, { stdin = url, text = true }, vim.schedule_wrap(function(result)
-      if result.code ~= 0 then
-        ui.warn("Could not send link: " .. vim.trim(result.stderr or "") .. " " .. hint)
-      end
-    end))
-  elseif (vim.env.SSH_CONNECTION or vim.env.SSH_TTY) and not (vim.env.DISPLAY or vim.env.WAYLAND_DISPLAY) then
-    ui.warn(hint)
-  else
+local function remote()
+  return vim.env.SSH_CONNECTION or vim.env.SSH_TTY
+end
+
+local function follow_url(url)
+  if not remote() then
     local _, err = vim.ui.open(url)
     if err then
       ui.warn(err)
+    end
+    return
+  end
+
+  vim.fn.setreg('"', url, "v")
+  local fallback = "URL saved in the unnamed register. Clipboard error: "
+  local sent = "Sent URL to terminal clipboard"
+  if vim.env.TMUX then
+    -- tmux's default set-clipboard=external ignores OSC 52 from applications.
+    -- Let tmux write to the client and keep the URL out of process arguments.
+    if vim.fn.executable("tmux") == 0 then
+      return ui.warn(fallback .. "tmux executable missing")
+    end
+    vim.system({ "tmux", "load-buffer", "-w", "-" }, { stdin = url, text = true }, vim.schedule_wrap(function(result)
+      if result.code == 0 then
+        vim.notify(sent)
+      else
+        ui.warn(fallback .. vim.trim(result.stderr or "tmux failed"))
+      end
+    end))
+  else
+    local ok, err = pcall(require("vim.ui.clipboard.osc52").copy("+"), { url })
+    if ok then
+      vim.notify(sent)
+    else
+      ui.warn(fallback .. tostring(err))
     end
   end
 end
@@ -114,9 +129,9 @@ function M.link(s, allow_url)
   dest = dest:gsub("^<(.-)>$", "%1")
   if dest:match("^https?://") then
     if allow_url then
-      open_url(dest)
+      follow_url(dest)
     else
-      ui.warn("Press gx to open this web link.")
+      ui.warn(remote() and "Press gx to copy this URL." or "Press gx to open this web link.")
     end
     return
   end

@@ -57,9 +57,6 @@ Prepare the tools below before installation, then restart Neovim and run
 `:TSInstall markdown markdown_inline latex`. Restart after installation
 and run `:checkhealth harneov` to verify your setup.
 
-Using Neovim over SSH from macOS? Set up the [browser bridge](doc/guide.md#open-links-on-your-mac)
-on the development branch to open chat links with **gx** from inside tmux.
-
 ### Recommended rendering plugins
 
 | Plugin | What it does | Setup |

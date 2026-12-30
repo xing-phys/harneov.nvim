@@ -84,11 +84,16 @@ CHAT                                                         *harneov-chat*
   f / gF            Fork at the latest reply / reply under cursor
   b                 Browse branches
   gS / S / gP       New side chat / browse side chats / return to parent
-  gf / gx           Follow a file link / open a URL
+  gf / gx           Follow a file link / open a URL (copy over SSH)
   yc                Copy the code block under the cursor
   G                 Follow the latest reply
   CTRL-C            Interrupt the current turn
   q                 Hide the chat and keep the session running
+
+Over SSH, gx on a Markdown label or plain URL sends its web address to the
+terminal clipboard and saves it in the unnamed register. This uses tmux
+load-buffer -w inside tmux and OSC 52 elsewhere. Allow clipboard writes in
+the terminal, then paste the link in your browser.
 
 While sending, a steer appears in the footer. When Codex acknowledges it,
 the steer moves into the transcript above subsequent output.
@@ -105,24 +110,6 @@ Select text in chat and press Enter to quote it. Visual gS, S and gF send
 the selection to a new side chat, existing side chat or fork respectively.
 Conversations in the same directory share files. Check /permissions before
 starting work. Exiting Neovim stops the local server.
-
-OPEN LINKS ON YOUR MAC                                    *harneov-browser*
-
-Run this in a second terminal tab on your Mac. Replace myhost with your SSH
-destination and adjust the plugin path for your installation. The Linux host
-needs Python 3. Use a trusted host only. Other processes under your remote
-account can also send web URLs to your Mac while the bridge is running.
->
-  ssh -T myhost 'python3 ~/.local/share/nvim/lazy/harneov.nvim/scripts/browser.py' |
-    while IFS= read -r url; do
-      case "$url" in
-        http://?*|https://?*) /usr/bin/open "$url" ;;
-      esac
-    done
-<
-Leave the tab running. In chat, place the cursor on a link label or URL
-and press gx in Normal mode. Stop the bridge with CTRL-C in the Mac tab.
-You can restart it without restarting tmux or Neovim.
 
 See README.md for installation and doc/guide.md for the command reference.
 

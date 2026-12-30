@@ -203,7 +203,7 @@ local function create(root, source)
   end, "Open file or footnote")
   map("gx", function()
     editor.link(session, true)
-  end, "Open link")
+  end, "Open link or copy URL over SSH")
   map("<2-LeftMouse>", function()
     local rec = view.tools[api.nvim_win_get_cursor(0)[1]]
     if rec then
