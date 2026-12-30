@@ -163,7 +163,7 @@ local function create(root, source)
       commands.run(session, action)
     end, "Codex " .. action)
   end
-  map("H", function()
+  map("gH", function()
     M.home()
   end, "Harneov home")
   map("i", compose, "Ask Codex")

@@ -31,7 +31,7 @@ the root. Pass a directory to browse it as a workspace from anywhere.
   R                Reload directories and history
   ? / q            Help / back
 
-Press H in a chat to return home. For the compact session picker run
+Press gH in a chat to return home. For the compact session picker run
 :HarneovPick. Browsing projects does not change Neovim's directory.
 
 GLOBAL MAPPINGS                                             *harneov-keys*

@@ -372,7 +372,7 @@ local function bindings(s)
       s.workspace and "t          Edit project in a new tab with its own directory" or "",
       "",
       "● Working    ○ Open    ↳ Branch",
-      "Press H in a chat to return here.",
+      "Press gH in a chat to return here.",
       s.error or "",
     })
   end, "Home shortcuts")

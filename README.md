@@ -51,7 +51,7 @@ Prepare the tools below before installation, then restart Neovim and run
 `:TSInstall markdown markdown_inline latex`. Restart after installation
 and open a project. Press **Space a c** or run `:HarneovHome`. Use **j/k**
 and **Enter** to resume a conversation or **n** to start one. The chat opens
-in the current window. Press **H** to return home. In a chat, press **i**
+in the current window. Press **gH** to return home. In a chat, press **i**
 to compose and **Ctrl-S** to send. Run `:checkhealth harneov` after loading
 the plugin to verify your setup.
 
@@ -108,7 +108,7 @@ differs. Open `:help harneov` for an in-editor reference.
 
 | Action | LazyVim keys | Command |
 | --- | --- | --- |
-| Browse projects and conversations | `Space a c` or `H` in chat | `:HarneovHome` |
+| Browse projects and conversations | `Space a c` or `gH` in chat | `:HarneovHome` |
 | Use the compact session picker | | `:HarneovPick` |
 | Show or hide the current chat | `Space a t` | `q` in chat hides it |
 | Switch between a float and the last split | `Space a f` | `:Harneov float` opens a float |
