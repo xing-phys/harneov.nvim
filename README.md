@@ -29,7 +29,7 @@ save the following as `~/.config/nvim/lua/plugins/harneov.lua`.
 return {
   {
     "xing-phys/harneov.nvim",
-    version = "v0.3.0",
+    branch = "main",
     dependencies = {
       {
         "pxwg/math-conceal.nvim",
@@ -49,9 +49,9 @@ lazy.nvim’s automatic LuaRocks detection and uses the bundled Rust service.
 Prepare the tools below before installation, then restart Neovim and run
 `:Lazy install` if needed. Install missing parsers with
 `:TSInstall markdown markdown_inline latex`. Restart after installation
-and open a project. Press **Space a c** or run `:HarneovPick`. Choose a recent
-session for this directory or **New session**. The chat opens in the
-current window. Cancel to leave your file untouched. Press **i**
+and open a project. Press **Space a c** or run `:HarneovHome`. Use **j/k**
+and **Enter** to resume a conversation or **n** to start one. The chat opens
+in the current window. Press **H** to return home. In a chat, press **i**
 to compose and **Ctrl-S** to send. Run `:checkhealth harneov` after loading
 the plugin to verify your setup.
 
@@ -82,7 +82,7 @@ Clone the release into Neovim's native package directory. This example uses
 the default data path on Linux.
 
 ```sh
-git clone --branch v0.3.0 https://github.com/xing-phys/harneov.nvim.git \
+git clone https://github.com/xing-phys/harneov.nvim.git \
   ~/.local/share/nvim/site/pack/plugins/start/harneov.nvim
 ```
 
@@ -92,11 +92,11 @@ come from the Lazy preset, so define the ones you want yourself.
 ```lua
 vim.cmd.packadd("harneov.nvim")
 require("harneov").setup({ math = false, images = false })
-vim.keymap.set("n", "<leader>ac", "<cmd>HarneovPick<CR>", { desc = "Choose Codex session" })
+vim.keymap.set("n", "<leader>ac", "<cmd>HarneovHome<CR>", { desc = "Harneov home" })
 vim.keymap.set("x", "<leader>aq", ":HarneovAsk<CR>", { desc = "Ask about selection" })
 ```
 
-Harneov uses Neovim's effective working directory when opening a chat.
+A chat runs in its project's directory.
 It does not automatically send your current file or selection. The agent
 can access files according to its permissions. Review them with
 `:HarneovPermissions` before starting work.
@@ -108,7 +108,8 @@ differs. Open `:help harneov` for an in-editor reference.
 
 | Action | LazyVim keys | Command |
 | --- | --- | --- |
-| Choose a recent or new chat in the current window | `Space a c` | `:HarneovPick` |
+| Browse projects and conversations | `Space a c` or `H` in chat | `:HarneovHome` |
+| Use the compact session picker | | `:HarneovPick` |
 | Show or hide the current chat | `Space a t` | `q` in chat hides it |
 | Switch between a float and the last split | `Space a f` | `:Harneov float` opens a float |
 | Move chat to the right or below | `Space a v` / `Space a h` | `:Harneov vsplit` / `:Harneov split` |
@@ -144,6 +145,53 @@ Which numerical checks would distinguish diffusion from a finite-size effect?
 Read the plan, then send `/default Implement only the first check.` Watch
 activity with **t** and inspect the patch with **d**. Use **f** to branch
 the conversation. A fork shares the same working directory and files.
+
+## Home and workspaces
+
+Start Neovim in a project and press **Space a c** to see that project's
+open and saved conversations. The home buffer lists history without starting
+a thread. Press **q** to return to your file.
+
+For a multi-project view, put projects or directory symlinks under
+`~/Harneov`. Each project can have its own Git repository. For example,
+if your repository already lives at `~/Documents/paper`, run
+
+```sh
+mkdir -p ~/Harneov
+ln -s ~/Documents/paper ~/Harneov/paper
+cd ~/Harneov
+nvim +HarneovHome
+```
+
+**All projects** combines the workspace root and its immediate, non-hidden
+subdirectories. Harneov resolves links to their real paths before listing
+history or launching Codex. Duplicate and broken links are skipped. Select
+**Workspace** to work in the parent directory itself. Codex permissions
+still apply to linked directories.
+
+Set `opts.workspace = "~/Research"` to choose another root, or set it to
+`false` to disable automatic workspace mode. Use `:HarneovHome ~/Research`
+for a one-off workspace without changing Neovim's directory.
+
+| Home key | Action |
+| --- | --- |
+| **Tab** | Switch between projects and chats, including in narrow windows |
+| **j / k**, **Enter** | Move and open a project or chat. Clicking a row also opens it |
+| **n** | Start a chat in the selected project. From All projects, choose a directory first |
+| **/** | Search conversation titles across the projects on this page |
+| **a** | Toggle between open chats and all chats |
+| **p** | Preview a saved summary or an open chat's transcript. Enter opens the chat |
+| **t** | Open the selected project in a new tab with its own working directory |
+| **W** | From a single-project home, open the configured workspace |
+| **R** | Discover added projects and reload saved history |
+| **?**, **q** | Show shortcuts or go back |
+
+Open chats in this Neovim process update live. Working chats appear first,
+followed by open buffers and recently updated history. Use **R** after
+changes in another client. Side chats remain accessible from their parent.
+When editing a project file from the workspace root, file actions such as
+Visual **Space a q** use the file's project. Browsing the homepage leaves
+the editor's working directory unchanged.
 
 ## Try the rendering demo
 
@@ -571,6 +619,7 @@ nvim --headless -u NONE -i NONE -l tests/chats.lua
 nvim --headless -u NONE -i NONE -l tests/passage.lua
 nvim --headless -u NONE -i NONE -l tests/controls.lua
 nvim --headless -u NONE -i NONE -l tests/pick.lua
+nvim --headless -u NONE -i NONE -l tests/home.lua
 nvim --headless -u NONE -i NONE -l tests/questions.lua
 nvim --headless -u NONE -i NONE -l tests/queue.lua
 nvim --headless -u NONE -i NONE -l tests/native.lua

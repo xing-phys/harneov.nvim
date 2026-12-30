@@ -161,57 +161,61 @@ local function thread_picker(session, rows, valid, action, quote)
   )
 end
 
-local function list(session, action, quote, valid)
-  local threads = action == "launch" or action == "sessions" or action == "branches" or action == "sides"
-  local params = { limit = 100 }
-  if threads then
-    params.cwd = session.cwd
-    params.sortKey = "updated_at"
-    if action == "sides" then
-      params.attachedToThreadId = session.thread
-    else
-      params.sourceKinds = { "cli", "vscode", "appServer" }
-    end
-    params.currentAccountOnly = true
-  end
-  local rows = {}
-  local function page(cursor)
-    params.cursor = cursor
-    session.client:request(threads and "thread/list" or "model/list", params, function(result, err)
-      if not valid() then
-        return
-      end
-      if action == "launch" and (err or not result or not result.nextCursor) then
-        session.client:close()
-      end
-      if err or not (result and result.data) then
-        return warn(err or "No list returned by Codex")
-      end
-      vim.list_extend(rows, result.data)
-      if result.nextCursor then
-        return page(result.nextCursor)
-      end
-      if threads then
-        return thread_picker(session, rows, valid, action, quote)
-      end
-      model_picker(session, rows, action == "effort", valid)
-    end)
-  end
-  page()
-end
-
--- List saved chats without starting a thread or creating a transcript buffer.
-function M.launch(cmd, cwd, valid, select)
+-- One short-lived reader can list multiple projects without taking a
+-- writer lock or creating a thread in any of them.
+function M.reader(cmd, cwd, ready, failed)
   return require("harneov.rpc").start(cmd, cwd, {
-    ready = function(client)
-      list({ client = client, cwd = cwd, select = select }, "launch", nil, valid)
-    end,
-    exit = warn,
+    ready = ready,
+    exit = failed,
     event = function() end,
     request = function(_, _, reply)
       reply(nil, { code = -32601, message = "Unsupported during session selection" })
     end,
   })
+end
+
+function M.list(client, cwd, owner, valid, done)
+  local params = { limit = 100 }
+  if cwd then
+    params.cwd = cwd
+    params.sortKey = "updated_at"
+    params.currentAccountOnly = true
+    if owner then
+      params.attachedToThreadId = owner
+    else
+      params.sourceKinds = { "cli", "vscode", "appServer" }
+    end
+  end
+  local rows = {}
+  local function page(cursor)
+    params.cursor = cursor
+    client:request(cwd and "thread/list" or "model/list", params, function(result, err)
+      if not valid() then
+        return
+      end
+      if err or not (result and result.data) then
+        return done(nil, err or "No list returned by Codex")
+      end
+      vim.list_extend(rows, result.data)
+      if result.nextCursor then
+        return page(result.nextCursor)
+      end
+      done(rows)
+    end)
+  end
+  page()
+end
+
+function M.launch(cmd, cwd, valid, select)
+  return M.reader(cmd, cwd, function(client)
+    M.list(client, cwd, nil, valid, function(rows, err)
+      client:close()
+      if err then
+        return warn(err)
+      end
+      thread_picker({ cwd = cwd, select = select }, rows, valid, "launch")
+    end)
+  end, warn)
 end
 
 function M.open(session, action, quote)
@@ -246,7 +250,16 @@ function M.open(session, action, quote)
       and (threads or not session.busy)
       and not session.switching
   end
-  list(session, action, quote, valid)
+  local owner = action == "sides" and session.thread or nil
+  M.list(session.client, threads and session.cwd or nil, owner, valid, function(rows, err)
+    if err then
+      return warn(err)
+    end
+    if threads then
+      return thread_picker(session, rows, valid, action, quote)
+    end
+    model_picker(session, rows, action == "effort", valid)
+  end)
 end
 
 return M

@@ -12,10 +12,32 @@ Open a project, run :Harneov and press i. Write a prompt, then press CTRL-S
 to send it. Use ? in the chat for all actions. The composer accepts slash
 commands such as /plan, /tools, /diff and /permissions.
 
+HOME                                                        *:HarneovHome*
+
+:HarneovHome [directory] opens a home buffer without starting a thread.
+With no argument it shows the current project. From ~/Harneov it lists
+the workspace root and immediate non-hidden directories. Directory links
+use their real paths. Set setup({ workspace = "~/Research" }) to change
+the root. Pass a directory to browse it as a workspace from anywhere.
+
+  Tab / h          Browse projects in workspace mode
+  j / k, Enter     Move and open a project or chat
+  n                Start a chat. All projects prompts for the directory
+  /                Search chats across the displayed projects
+  a                Toggle open chats only
+  p                Preview the selection
+  t                Open selected project in a new tab with its own cwd
+  W                Open workspace from project mode
+  R                Reload directories and history
+  ? / q            Help / back
+
+Press H in a chat to return home. For the compact session picker run
+:HarneovPick. Browsing projects does not change Neovim's directory.
+
 GLOBAL MAPPINGS                                             *harneov-keys*
 
   Normal mode       Action
-  <Leader>ac        Choose a recent or new chat in this window (:HarneovPick)
+  <Leader>ac        Browse projects and conversations (:HarneovHome)
   <Leader>at        Show or hide the chat
   <Leader>af        Switch between a float and the last split
   <Leader>av        Move to a vertical split on the right

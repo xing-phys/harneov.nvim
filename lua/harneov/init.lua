@@ -1,4 +1,5 @@
 local api = vim.api
+local workspace = require("harneov.workspace")
 local window = require("harneov.window")
 local render = require("harneov.render")
 local View = require("harneov.view")
@@ -21,7 +22,7 @@ function M.setup(config)
 end
 
 local function cwd()
-  return vim.b.harneov_cwd or vim.fn.getcwd()
+  return vim.b.harneov_cwd or workspace.editor(opts)
 end
 
 local function current()
@@ -162,6 +163,9 @@ local function create(root, source)
       commands.run(session, action)
     end, "Codex " .. action)
   end
+  map("H", function()
+    M.home()
+  end, "Harneov home")
   map("i", compose, "Ask Codex")
   map("gF", function()
     commands.run(session, "fork", "here")
@@ -242,9 +246,9 @@ end
 -- A new subscription stays hidden until all of its history is available.
 function M.navigate(from, target, spec)
   spec = spec or {}
-  local root = from and from.cwd or cwd()
+  local root = from and from.cwd or spec.cwd or cwd()
   local origin = api.nvim_get_current_buf()
-  local source = from and from.source or (vim.bo.buftype == "" and origin or nil)
+  local source = from and from.source or spec.source or (vim.bo.buftype == "" and origin or nil)
   if from then
     from.picker = nil
   end
@@ -322,6 +326,33 @@ function M.navigate(from, target, spec)
     end
   end)
   return s
+end
+
+function M.home(directory)
+  local home = require("harneov.home")
+  local session = sessions[api.nvim_get_current_buf()]
+  if not directory and session and home.return_to(session.view.previous) then
+    return
+  end
+  if not directory and home.refresh() then
+    return
+  end
+  local project = cwd()
+  local source = vim.bo.buftype == "" and api.nvim_get_current_buf() or nil
+  local root = directory and workspace.path(vim.fn.fnamemodify(directory, ":p")) or project
+  if not directory and workspace.path(vim.fn.getcwd()) == workspace.root(opts) then
+    root = workspace.root(opts)
+  end
+  if vim.fn.isdirectory(root) == 0 then
+    return require("harneov.ui").warn("Missing directory " .. root)
+  end
+  return home.show(root, directory ~= nil or root == workspace.root(opts), opts, function(path, thread)
+    local src = path == project and source and api.nvim_buf_is_valid(source) and source or nil
+    if thread then
+      return M.navigate(nil, thread, { cwd = path, source = src })
+    end
+    return open(path, "buffer", true, src)
+  end)
 end
 
 local listing

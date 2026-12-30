@@ -193,10 +193,22 @@ for line in sys.stdin:
             emit(id=msg["id"], result={"data": [model("demo-alpha", ["low", "high"])],
                                         "nextCursor": "more"})
     elif method == "thread/list":
-        assert p["cwd"] == os.getcwd() and (p.get("attachedToThreadId") or "cli" in p["sourceKinds"])
+        assert p["cwd"] == os.getcwd() or os.getenv("HARNEOV_TEST_WORKSPACE")
+        assert p.get("attachedToThreadId") or "cli" in p["sourceKinds"]
         assert p["currentAccountOnly"]
         entries = [metadata(r) for r in saved.values()
                    if r.get("attachedToThreadId") == p.get("attachedToThreadId")]
+        if os.getenv("HARNEOV_TEST_WORKSPACE"):
+            assert p["sortKey"] == "updated_at"
+            if os.path.basename(p["cwd"]) == "Empty":
+                emit(id=msg["id"], result={"data": []})
+                continue
+            if os.path.basename(p["cwd"]) == "Unavailable":
+                emit(id=msg["id"], error={"code": -1, "message": "Test list failure"})
+                continue
+            for entry in entries:
+                entry.update(cwd=p["cwd"], preview="First prompt", updatedAt=1735689600)
+            entries.append(dict(id="outside", name="Unrelated", cwd="/elsewhere"))
         if p.get("cursor") == "older":
             emit(id=msg["id"], result={"data": entries[1:]})
         else:

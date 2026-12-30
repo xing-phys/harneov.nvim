@@ -18,6 +18,10 @@ end, {
   end,
   desc = "Open the Codex conversation",
 })
+command("HarneovHome", function(args)
+  require("harneov").home(args.fargs[1])
+end, { nargs = "?", complete = "dir", desc = "Browse projects and Codex conversations" })
+
 command("HarneovPick", function()
   require("harneov").pick()
 end, { desc = "Choose a recent or new Codex session in the current window" })

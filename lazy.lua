@@ -2,7 +2,7 @@
 -- plugin directory when registering the lazy command handlers.
 local function commands(plugin)
   local names = {
-    "Harneov", "HarneovPick", "HarneovAsk", "HarneovRevise", "HarneovApply", "HarneovDismiss", "HarneovReset", "HarneovAdd",
+    "Harneov", "HarneovHome", "HarneovPick", "HarneovAsk", "HarneovRevise", "HarneovApply", "HarneovDismiss", "HarneovReset", "HarneovAdd",
   }
   for name in pairs(dofile(plugin.dir .. "/lua/harneov/catalog.lua")) do
     table.insert(names, "Harneov" .. name)
@@ -16,7 +16,7 @@ return {
     main = "harneov",
     cmd = commands,
     keys = {
-      { "<leader>ac", "<cmd>HarneovPick<CR>", desc = "Choose Codex session" },
+      { "<leader>ac", "<cmd>HarneovHome<CR>", desc = "Harneov home" },
       { "<leader>at", function() require("harneov").toggle() end, desc = "Show or hide chat" },
       { "<leader>af", function() require("harneov").toggle_float() end, desc = "Switch float / split" },
       { "<leader>av", "<cmd>Harneov vsplit<CR>", desc = "Chat on the right" },
