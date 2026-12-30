@@ -14,6 +14,7 @@ function Session:failed(message)
   questions.clear(self)
   self.busy, self.turn, self.queued, self.switching, self.cli = false, nil, nil, false, nil
   self.revising, self.replacement, self.operation, self.items = nil, nil, nil, {}
+  self.view.pending_steers = nil
   self.view:finish()
   activity.finish(self)
   self.view:message("Error", message)
@@ -360,7 +361,8 @@ function Session:reset_turn()
   questions.clear(self)
   self.review, self.last_answer = nil, nil
   self.turn_start = #self.order + 1
-  self.diff, self.plan, self.explanation, self.items, self.steers = nil, {}, nil, {}, {}
+  self.diff, self.plan, self.explanation, self.items = nil, {}, nil, {}
+  self.view.interrupted_reply = nil
 end
 
 function Session:operation_start(kind, instructions)
@@ -408,6 +410,12 @@ function Session:steer(text, done, input)
     return ui.warn("Use /steer followed by guidance.")
   end
   local turn = self.turn
+  local view = self.view
+  local pending = view.pending_steers or {}
+  view.pending_steers = pending
+  local entry = { text = text }
+  table.insert(pending, entry)
+  view:status(view.state)
   self.client:request(
     "turn/steer",
     {
@@ -416,15 +424,23 @@ function Session:steer(text, done, input)
       input = input or { { type = "text", text = text, text_elements = {} } },
     },
     ui.scoped(self, function(_, err)
+      if self.turn == turn then
+        for i, steer in ipairs(pending) do
+          if steer == entry then
+            table.remove(pending, i)
+            break
+          end
+        end
+        if not err then
+          view:guidance(text, turn)
+        end
+        view:status(err and view.state or "Guidance received")
+      end
       if done then
         done(err)
       end
       if err then
         return ui.warn("turn/steer · " .. err)
-      end
-      if self.turn == turn then
-        table.insert(self.steers, text)
-        self.view:status("Guidance received")
       end
     end)
   )
@@ -523,9 +539,7 @@ function Session:event(method, p)
     if self.review and self.review ~= self.last_answer then
       view:message("Review", self.review)
     end
-    for _, text in ipairs(self.steers or {}) do
-      view:message("Guidance sent during turn", text)
-    end
+    view.pending_steers, view.interrupted_reply = nil, nil
     local operation = self.operation
     self.operation = nil
     if p.turn.status == "failed" then

@@ -26,6 +26,36 @@ local function idle()
   return not s.busy
 end
 running()
+-- Hold the acknowledgement while another chunk arrives.
+local ack
+s.client.request = function(_, method, _, callback)
+  assert(method == "turn/steer")
+  ack = callback
+end
+local view = s.view
+local function transcript()
+  return table.concat(api.nvim_buf_get_lines(view.buf, 0, -1, false), "\n")
+end
+local function footer()
+  local ns = api.nvim_get_namespaces().harneov
+  return vim.inspect(api.nvim_buf_get_extmark_by_id(view.buf, ns, view.footer, { details = true }))
+end
+view:delta("stream", "Before", s.turn)
+compose("adjust direction", "<C-t>")
+assert(footer():find("adjust direction") and not transcript():find("adjust direction"))
+view:delta("stream", " receipt", s.turn)
+ack({ turnId = s.turn })
+assert(s.busy and not footer():find("adjust direction"))
+assert(transcript():find("Before receipt.*Guidance sent during turn.*adjust direction"))
+view:delta("stream", "After", s.turn)
+view:complete("stream", "Before receiptAfter", s.turn)
+assert(transcript():find("adjust direction.*Codex%s+After"))
+assert(select(2, transcript():gsub("Before receipt", "")) == 1)
+s:steer("declined guidance")
+assert(footer():find("declined guidance"))
+ack(nil, "simulated rejection")
+assert(not footer():find("declined guidance") and not transcript():find("declined guidance"))
+s.client.request = nil
 compose("first follow-up", "<C-s>")
 compose("/queue second follow-up", "<CR>")
 vim.cmd("HarneovQueue remove this")
@@ -42,6 +72,7 @@ press("r")
 compose("guide now", "<C-t>")
 wait(idle)
 local text = table.concat(api.nvim_buf_get_lines(s.view.buf, 0, -1, false), "\n")
+assert(select(2, text:gsub("adjust direction", "")) == 1)
 assert(text:find("Steered: guide now.*edited first.*second follow%-up"), text)
 assert(#s.queue == 0 and s.last_answer:find("second follow-up", 1, true))
 running()

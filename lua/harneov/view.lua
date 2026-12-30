@@ -96,6 +96,12 @@ function View:status(value)
     status = { { text, "Comment" } }
   end
   local extra = {}
+  for _, steer in ipairs(self.pending_steers or {}) do
+    table.insert(extra, { { "Sending guidance…", "Title" } })
+    for _, line in ipairs(lines(steer.text)) do
+      table.insert(extra, { { line, "Identifier" } })
+    end
+  end
   if self.queue and #self.queue > 0 then
     local label = self.queue.paused and "Queue paused" or "Queued"
     table.insert(extra, { { ("%s (%d) · Q manage"):format(label, #self.queue), "Title" } })
@@ -253,9 +259,31 @@ function View:delta(id, text, turn)
   end
 end
 
+-- A steer can land between two deltas of the same reply. Remember the
+-- portion already printed above it, since completion includes the whole item.
+function View:guidance(text, turn)
+  if self.current then
+    local id = self.current.id
+    local previous = self.interrupted_reply
+    local prefix = previous and previous.id == id and previous.prefix or ""
+    self.interrupted_reply = { id = id, prefix = prefix .. self:finish() }
+  end
+  self:message("Guidance sent during turn", text, turn)
+end
+
 -- The completed item is authoritative. Some servers send only this event,
 -- others stream a draft first. Never append the final answer twice.
 function View:complete(id, text, turn)
+  local previous = self.interrupted_reply
+  if previous and previous.id == id then
+    self.interrupted_reply = nil
+    if vim.startswith(text, previous.prefix) then
+      text = text:sub(#previous.prefix + 1)
+      if text == "" and not self.current then
+        return
+      end
+    end
+  end
   if not self.current or self.current.id ~= id then
     self:delta(id, "", turn)
   end
@@ -277,6 +305,7 @@ function View:finish(final)
     self:replace(first, last, lines(final))
   end
   render.images(self, first, api.nvim_buf_line_count(self.buf) - 1, final or visible)
+  return final or visible
 end
 
 function View.new(cwd, opts)

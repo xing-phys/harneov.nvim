@@ -296,6 +296,10 @@ instead. **Ctrl-Enter** also steers if your terminal distinguishes it from
 Enter. When idle with an empty queue, either shortcut sends immediately.
 Slash commands still run as commands.
 
+While a steer is sending, its text appears at the bottom of the chat.
+When the Codex server accepts it, the message moves into the transcript
+at that point in the reply. Further output appears below it.
+
 Each chat sends its queued prompts in order after successful turns. The
 footer previews the first three. Press **Q** in chat or use `/queue` to see
 the full list. Move with **j/k**, press **d** to remove a prompt, **s** to
