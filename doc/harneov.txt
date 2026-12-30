@@ -1,4 +1,4 @@
-*harneov.txt*   Bring your harness into Neovim.
+*harneov.txt*   A multi-project Codex workspace in Neovim.
 
 Harneov                                                          *harneov*
 
@@ -8,7 +8,8 @@ Space as <Leader>. Run :checkhealth harneov to check the installation.
 
 GETTING STARTED                                                 *:Harneov*
 
-Open a project, run :Harneov and press i. Write a prompt, then press CTRL-S
+Run :HarneovHome and press n for a new chat or Enter to resume one.
+Use :Harneov to open a chat directly. Press i, write a prompt, then CTRL-S
 to send it. Use ? in the chat for all actions. The composer accepts slash
 commands such as /plan, /tools, /diff and /permissions.
 
@@ -20,9 +21,10 @@ the workspace root and immediate non-hidden directories. Directory links
 use their real paths. Set setup({ workspace = "~/Research" }) to change
 the root. Pass a directory to browse it as a workspace from anywhere.
 
-  Tab / h          Browse projects in workspace mode
+  Tab              Switch between projects and conversations
+  h / l            Focus projects / open the highlighted project
   j / k, Enter     Move and open a project or chat
-  n                Start a chat. All projects prompts for the directory
+  n                Start a chat. From All projects, choose a directory
   /                Search chats across the displayed projects
   a                Toggle open chats only
   p                Preview the selection
@@ -72,6 +74,7 @@ Use a plain filename with Tab to complete the path without attaching it.
 
 CHAT                                                         *harneov-chat*
 
+  gH                Return to Home
   i / Enter         Compose a prompt
   a                 Answer pending questions (/answer or :HarneovAnswer)
   Q                 Manage queued prompts (/queue or :HarneovQueue)
@@ -87,6 +90,9 @@ CHAT                                                         *harneov-chat*
   CTRL-C            Interrupt the current turn
   q                 Hide the chat and keep the session running
 
+While sending, a steer appears in the footer. When Codex acknowledges it,
+the steer moves into the transcript above subsequent output.
+
 Queued prompts run in order. In the queue use j/k to select, e to edit,
 d to remove, s to steer now and r to resume. Save edits with CTRL-S.
 Editing, stops, failures and unanswered questions at turn end pause the queue.
@@ -100,6 +106,6 @@ the selection to a new side chat, existing side chat or fork respectively.
 Conversations in the same directory share files. Check /permissions before
 starting work. Exiting Neovim stops the local server.
 
-See README.md for installation, rendering and the full command reference.
+See README.md for installation and doc/guide.md for the command reference.
 
  vim:tw=78:ts=8:noet:ft=help:norl:

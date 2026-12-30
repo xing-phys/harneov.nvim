@@ -96,7 +96,7 @@ function M.start(cmd, cwd, handlers)
   end
   self.job = job
   self:request("initialize", {
-    clientInfo = { name = "harneov_nvim", title = "Harneov for Neovim", version = "0.3.0" },
+    clientInfo = { name = "harneov_nvim", title = "Harneov for Neovim", version = "0.4.0" },
     capabilities = { experimentalApi = true },
   }, function(_, err)
     if err then
