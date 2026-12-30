@@ -330,7 +330,8 @@ restarting Neovim.
 ### Rich replies
 
 **gf** follows a project file link, `file.jl:42:3` location or footnote.
-**gx** opens a web link. Double-click a link or activity row to inspect it.
+**gx** opens a web link under the cursor, including a Markdown label.
+For a Mac connected over SSH, see [Open links on your Mac](#open-links-on-your-mac).
 Press **yc** inside a code fence to copy its contents to the unnamed register.
 
 The Lazy spec installs [render-markdown.nvim](https://github.com/MeanderingProgrammer/render-markdown.nvim)
@@ -397,3 +398,31 @@ require an explicit one-turn decision. The native UI declines MCP elicitation
 requests and does not handle device verification or secret inputs. Use the
 official CLI for client-specific interactions. Native feature coverage depends
 on the installed app-server protocol.
+
+## Open links on your Mac
+
+When Neovim runs on a Linux SSH host, you can use **gx** in a Harneov
+chat to open the Mac's default browser. This works inside tmux. It needs
+Python 3 on Linux and a second SSH connection from the Mac.
+
+In a separate **Mac** terminal tab, replace `myhost` with your usual SSH
+destination. Adjust the path if you use a development checkout.
+
+```sh
+ssh -T myhost 'python3 ~/.local/share/nvim/lazy/harneov.nvim/scripts/browser.py' |
+  while IFS= read -r url; do
+    case "$url" in
+      http://?*|https://?*) /usr/bin/open "$url" ;;
+    esac
+  done
+```
+
+Wait for “Harneov browser bridge ready” and leave that tab running.
+In the chat, search for the link text with **/**, press **Enter**, then
+**gx** in Normal mode. Press **Ctrl-C** in the bridge tab to stop it.
+Repeat the command after a disconnect. You can keep Neovim and tmux running.
+
+Use this only with a trusted host and account. While connected, any process
+running as your Linux user can request that the Mac open an HTTP or HTTPS
+URL. One bridge serves all Harneov chats under that account through a private
+Unix socket. No TCP listener or SSH forwarding configuration is needed.

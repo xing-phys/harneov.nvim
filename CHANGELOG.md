@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Open chat links with **gx** in your Mac browser from Neovim on Linux over SSH, including inside tmux. See the [browser bridge setup](doc/guide.md#open-links-on-your-mac).
+
 ## [0.4.0](https://github.com/xing-phys/harneov.nvim/releases/tag/v0.4.0) · 2026-12-30
 
 ### Harneov Home

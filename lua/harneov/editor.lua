@@ -43,15 +43,39 @@ function M.jump(s, name, row, col)
   end
 end
 
+-- Check on each request so a running tmux session sees a reconnected Mac.
+local function open_url(url)
+  local socket = vim.fn.expand("~/.cache/harneov/browser.sock")
+  local hint = "Start the browser bridge on your Mac (see :help harneov-browser)."
+  if vim.uv.fs_stat(socket) then
+    local script = api.nvim_get_runtime_file("scripts/browser.py", false)[1]
+    if not script or vim.fn.executable("python3") == 0 then
+      return ui.warn("The browser bridge requires scripts/browser.py and Python 3.")
+    end
+    vim.system({ "python3", script, "send" }, { stdin = url, text = true }, vim.schedule_wrap(function(result)
+      if result.code ~= 0 then
+        ui.warn("Could not send link: " .. vim.trim(result.stderr or "") .. " " .. hint)
+      end
+    end))
+  elseif (vim.env.SSH_CONNECTION or vim.env.SSH_TTY) and not (vim.env.DISPLAY or vim.env.WAYLAND_DISPLAY) then
+    ui.warn(hint)
+  else
+    local _, err = vim.ui.open(url)
+    if err then
+      ui.warn(err)
+    end
+  end
+end
+
 local function in_link(line, col)
   local i = 1
   while true do
-    local a, b, target = line:find("%[[^%]]*%]%(([^%)]+)%)", i)
+    local a, b, target = line:find("%[[^%]]*%](%b())", i)
     if not a then
       return
     end
     if col >= a and col <= b then
-      return target
+      return target:sub(2, -2)
     end
     i = b + 1
   end
@@ -81,12 +105,16 @@ function M.link(s, allow_url)
         end
       end
     end
-    dest = vim.fn.expand("<cWORD>"):gsub("^[`%(]", ""):gsub("[`,;%.%)]*$", "")
+    dest = vim.fn.expand("<cWORD>"):gsub("^[`%(]", ""):gsub("[`,;%.]*$", "")
+    -- Drop a surrounding prose delimiter, but keep balanced URL parentheses.
+    if dest:sub(-1) == ")" and not dest:find("%b()$") then
+      dest = dest:sub(1, -2)
+    end
   end
   dest = dest:gsub("^<(.-)>$", "%1")
   if dest:match("^https?://") then
     if allow_url then
-      vim.ui.open(dest)
+      open_url(dest)
     else
       ui.warn("Press gx to open this web link.")
     end

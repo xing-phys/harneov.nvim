@@ -106,6 +106,24 @@ the selection to a new side chat, existing side chat or fork respectively.
 Conversations in the same directory share files. Check /permissions before
 starting work. Exiting Neovim stops the local server.
 
+OPEN LINKS ON YOUR MAC                                    *harneov-browser*
+
+Run this in a second terminal tab on your Mac. Replace myhost with your SSH
+destination and adjust the plugin path for your installation. The Linux host
+needs Python 3. Use a trusted host only. Other processes under your remote
+account can also send web URLs to your Mac while the bridge is running.
+>
+  ssh -T myhost 'python3 ~/.local/share/nvim/lazy/harneov.nvim/scripts/browser.py' |
+    while IFS= read -r url; do
+      case "$url" in
+        http://?*|https://?*) /usr/bin/open "$url" ;;
+      esac
+    done
+<
+Leave the tab running. In chat, place the cursor on a link label or URL
+and press gx in Normal mode. Stop the bridge with CTRL-C in the Mac tab.
+You can restart it without restarting tmux or Neovim.
+
 See README.md for installation and doc/guide.md for the command reference.
 
  vim:tw=78:ts=8:noet:ft=help:norl:
