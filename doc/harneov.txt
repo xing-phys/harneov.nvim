@@ -15,7 +15,7 @@ commands such as /plan, /tools, /diff and /permissions.
 GLOBAL MAPPINGS                                             *harneov-keys*
 
   Normal mode       Action
-  <Leader>ac        Open or focus Codex
+  <Leader>ac        Choose a recent or new chat in this window (:HarneovPick)
   <Leader>at        Show or hide the chat
   <Leader>af        Switch between a float and the last split
   <Leader>av        Move to a vertical split on the right

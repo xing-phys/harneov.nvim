@@ -120,6 +120,9 @@ local function thread_picker(session, rows, valid, action, quote)
     threads = tree(threads)
   end
   local choices = {}
+  if action == "launch" then
+    table.insert(choices, { label = "+ New session" })
+  end
   for _, thread in ipairs(threads) do
     local date = thread.buf and ("#%d  %s"):format(thread.buf, thread.busy and "Working" or "Open")
       or os.date("%Y-%m-%d %H:%M", thread.updatedAt or thread.createdAt or 0)
@@ -146,11 +149,69 @@ local function thread_picker(session, rows, valid, action, quote)
         .. vim.fs.basename(session.cwd),
     choices,
     function(choice)
-      if valid() and choice.thread.id ~= session.thread then
+      if not valid() then
+        return
+      end
+      if action == "launch" then
+        session.select(choice.thread)
+      elseif choice.thread.id ~= session.thread then
         native.navigate(session, choice.thread, { beside = sides, quote = quote })
       end
     end
   )
+end
+
+local function list(session, action, quote, valid)
+  local threads = action == "launch" or action == "sessions" or action == "branches" or action == "sides"
+  local params = { limit = 100 }
+  if threads then
+    params.cwd = session.cwd
+    params.sortKey = "updated_at"
+    if action == "sides" then
+      params.attachedToThreadId = session.thread
+    else
+      params.sourceKinds = { "cli", "vscode", "appServer" }
+    end
+    params.currentAccountOnly = true
+  end
+  local rows = {}
+  local function page(cursor)
+    params.cursor = cursor
+    session.client:request(threads and "thread/list" or "model/list", params, function(result, err)
+      if not valid() then
+        return
+      end
+      if action == "launch" and (err or not result or not result.nextCursor) then
+        session.client:close()
+      end
+      if err or not (result and result.data) then
+        return warn(err or "No list returned by Codex")
+      end
+      vim.list_extend(rows, result.data)
+      if result.nextCursor then
+        return page(result.nextCursor)
+      end
+      if threads then
+        return thread_picker(session, rows, valid, action, quote)
+      end
+      model_picker(session, rows, action == "effort", valid)
+    end)
+  end
+  page()
+end
+
+-- List saved chats without starting a thread or creating a transcript buffer.
+function M.launch(cmd, cwd, valid, select)
+  return require("harneov.rpc").start(cmd, cwd, {
+    ready = function(client)
+      list({ client = client, cwd = cwd, select = select }, "launch", nil, valid)
+    end,
+    exit = warn,
+    event = function() end,
+    request = function(_, _, reply)
+      reply(nil, { code = -32601, message = "Unsupported during session selection" })
+    end,
+  })
 end
 
 function M.open(session, action, quote)
@@ -185,38 +246,7 @@ function M.open(session, action, quote)
       and (threads or not session.busy)
       and not session.switching
   end
-  local params = { limit = 100 }
-  if threads then
-    params.cwd = session.cwd
-    params.sortKey = "updated_at"
-    if action == "sides" then
-      params.attachedToThreadId = session.thread
-    else
-      params.sourceKinds = { "cli", "vscode", "appServer" }
-    end
-    params.currentAccountOnly = true
-  end
-  local rows = {}
-  local function page(cursor)
-    params.cursor = cursor
-    session.client:request(threads and "thread/list" or "model/list", params, function(result, err)
-      if not valid() then
-        return
-      end
-      if err or not (result and result.data) then
-        return warn(err or "No list returned by Codex")
-      end
-      vim.list_extend(rows, result.data)
-      if result.nextCursor then
-        return page(result.nextCursor)
-      end
-      if threads then
-        return thread_picker(session, rows, valid, action, quote)
-      end
-      model_picker(session, rows, action == "effort", valid)
-    end)
-  end
-  page()
+  list(session, action, quote, valid)
 end
 
 return M

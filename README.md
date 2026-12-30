@@ -49,7 +49,9 @@ lazy.nvim’s automatic LuaRocks detection and uses the bundled Rust service.
 Prepare the tools below before installation, then restart Neovim and run
 `:Lazy install` if needed. Install missing parsers with
 `:TSInstall markdown markdown_inline latex`. Restart after installation
-and open a project. Press **Space a c** or run `:Harneov`, then press **i**
+and open a project. Press **Space a c** or run `:HarneovPick`. Choose a recent
+session for this directory or **New session**. The chat opens in the
+current window. Cancel to leave your file untouched. Press **i**
 to compose and **Ctrl-S** to send. Run `:checkhealth harneov` after loading
 the plugin to verify your setup.
 
@@ -90,7 +92,7 @@ come from the Lazy preset, so define the ones you want yourself.
 ```lua
 vim.cmd.packadd("harneov.nvim")
 require("harneov").setup({ math = false, images = false })
-vim.keymap.set("n", "<leader>ac", "<cmd>Harneov<CR>", { desc = "Open Codex" })
+vim.keymap.set("n", "<leader>ac", "<cmd>HarneovPick<CR>", { desc = "Choose Codex session" })
 vim.keymap.set("x", "<leader>aq", ":HarneovAsk<CR>", { desc = "Ask about selection" })
 ```
 
@@ -106,7 +108,7 @@ differs. Open `:help harneov` for an in-editor reference.
 
 | Action | LazyVim keys | Command |
 | --- | --- | --- |
-| Focus the most recent chat in the current directory | `Space a c` | `:Harneov` |
+| Choose a recent or new chat in the current window | `Space a c` | `:HarneovPick` |
 | Show or hide the current chat | `Space a t` | `q` in chat hides it |
 | Switch between a float and the last split | `Space a f` | `:Harneov float` opens a float |
 | Move chat to the right or below | `Space a v` / `Space a h` | `:Harneov vsplit` / `:Harneov split` |
@@ -564,6 +566,7 @@ nvim --headless -u NONE -i NONE -l tests/quotes.lua
 nvim --headless -u NONE -i NONE -l tests/chats.lua
 nvim --headless -u NONE -i NONE -l tests/passage.lua
 nvim --headless -u NONE -i NONE -l tests/controls.lua
+nvim --headless -u NONE -i NONE -l tests/pick.lua
 nvim --headless -u NONE -i NONE -l tests/questions.lua
 nvim --headless -u NONE -i NONE -l tests/queue.lua
 nvim --headless -u NONE -i NONE -l tests/native.lua

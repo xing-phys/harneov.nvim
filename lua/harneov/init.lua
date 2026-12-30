@@ -242,13 +242,21 @@ end
 -- A new subscription stays hidden until all of its history is available.
 function M.navigate(from, target, spec)
   spec = spec or {}
-  from.picker = nil
-  local existing = target and not spec.fork and M.find(from.cwd, target.id)
+  local root = from and from.cwd or cwd()
+  local origin = api.nvim_get_current_buf()
+  local source = from and from.source or (vim.bo.buftype == "" and origin or nil)
+  if from then
+    from.picker = nil
+  end
+  local existing = target and not spec.fork and M.find(root, target.id)
   if existing then
     if existing.resuming or existing.loading_id then
       return
     end
-    if existing ~= from then
+    if not from then
+      existing.source = source or existing.source
+      window.show(existing.view, "buffer")
+    elseif existing ~= from then
       window.visit(existing.view, from.view, spec.beside)
     end
     if spec.quote and context.quote(existing, spec.quote) then
@@ -258,7 +266,7 @@ function M.navigate(from, target, spec)
   end
 
   -- The picker status can be stale. Let thread/resume check the writer lock.
-  local s = create(from.cwd, from.source)
+  local s = create(root, source)
   local view = s.view
   if target then
     s.resuming = not spec.fork and target.id or nil
@@ -291,6 +299,13 @@ function M.navigate(from, target, spec)
       s.override_model, s.override_effort = from.override_model, from.override_effort
       s:update_bar()
     end
+    if not from then
+      if api.nvim_get_current_buf() == origin then
+        window.show(view, "buffer")
+      end
+      render.attach(view)
+      return
+    end
     local focus = (vim.b.harneov_buffer or api.nvim_get_current_buf()) == from.view.buf
       and not from.client.closed
     if focus then
@@ -307,6 +322,28 @@ function M.navigate(from, target, spec)
     end
   end)
   return s
+end
+
+local listing
+function M.pick()
+  if listing then
+    listing:close()
+  end
+  local root, origin = cwd(), api.nvim_get_current_buf()
+  local client
+  local function valid()
+    return listing == client
+  end
+  client = require("harneov.controls").launch(opts.cmd, root, valid, function(target)
+    if cwd() ~= root or api.nvim_get_current_buf() ~= origin then
+      return
+    end
+    if target then
+      return M.navigate(nil, target)
+    end
+    return M.new(nil, "buffer")
+  end)
+  listing = client
 end
 
 function M.open(layout)

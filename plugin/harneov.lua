@@ -18,6 +18,10 @@ end, {
   end,
   desc = "Open the Codex conversation",
 })
+command("HarneovPick", function()
+  require("harneov").pick()
+end, { desc = "Choose a recent or new Codex session in the current window" })
+
 local function ask(revise)
   return function(args)
     local first = args.range > 0 and args.line1 or nil

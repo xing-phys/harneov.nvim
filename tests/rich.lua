@@ -12,8 +12,9 @@ require("lazy").setup({
   change_detection = { enabled = false },
 })
 assert(vim.fn.exists(":Harneov") == 2 and vim.fn.exists(":HarneovSessions") == 2)
-assert(vim.fn.maparg("<leader>ac", "n") ~= "")
+assert(vim.fn.exists(":HarneovPick") == 2)
 require("lazy").load({ plugins = { "harneov.nvim" } })
+assert(vim.fn.maparg("<leader>ac", "n"):find("HarneovPick"))
 local md = require("render-markdown")
 local state = require("render-markdown.state")
 assert(vim.tbl_isempty(state.validate()), vim.inspect(state.validate()))
