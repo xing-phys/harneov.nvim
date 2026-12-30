@@ -32,6 +32,15 @@ function M.attach(view)
   end)
   if ok then
     view.math = result
+    if require("harneov.window").conceallevel == 1 then
+      -- Keep the math renderers attached, but let Harneov own the chat's
+      -- window options. Otherwise math-conceal restores level 2 on WinEnter.
+      local options = package.loaded["math-conceal.window-options"]
+      if options and options.detach then
+        options.detach(buf, "render")
+        options.detach(buf, "image")
+      end
+    end
   else
     vim.notify("Codex math preview unavailable: " .. tostring(result), vim.log.levels.WARN)
   end

@@ -73,10 +73,16 @@ local function check()
   assert(#marks("harneov.markdown") == 0, "duplicate table padding")
   assert(previews == 1)
   assert(table.concat(api.nvim_buf_get_lines(buf, 4, -2, false), "\n") == text)
-  assert(vim.wo[view.win].conceallevel == 2 and vim.wo[view.win].concealcursor == "nc")
+  local expected = vim.fn.has("nvim-0.13") == 1 and vim.fn.has("nvim-0.13.1") == 0 and 1 or 2
+  local wo = vim.wo[view.win]
+  assert(wo.wrap and wo.conceallevel == expected and wo.concealcursor == "nc", wo.conceallevel)
 end
 check()
 view:restore({ { label = "Codex", text = text } })
+check()
+-- Returning to the chat must not let either renderer undo its window settings.
+api.nvim_set_current_win(view.win)
+vim.wait(state.get(buf).debounce + 50)
 check()
 render.detach(view)
 assert(previews == 0)

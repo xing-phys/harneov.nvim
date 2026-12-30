@@ -2,6 +2,12 @@ local api = vim.api
 local context = require("harneov.context")
 local M = {}
 
+-- Neovim 0.13.0 can crash while measuring wrapped Markdown beside virtual
+-- lines (neovim/neovim#43228). Level 1 keeps wrapping and replacement glyphs
+-- without triggering the level 2 layout path. Keep lazy.lua in sync.
+local version = vim.version()
+M.conceallevel = version.major == 0 and version.minor == 13 and version.patch == 0 and 1 or 2
+
 local function geometry(input)
   local cols, rows = vim.o.columns, vim.o.lines - vim.o.cmdheight
   local w = math.max(1, math.min(cols - 4, input and 86 or 116, math.floor(cols * 0.86)))
@@ -114,7 +120,7 @@ function M.configure(view, win)
   wo.number, wo.relativenumber, wo.signcolumn = vim.go.number, vim.go.relativenumber, "no"
   wo.wrap, wo.linebreak, wo.breakindent = true, true, true
   wo.foldenable, wo.spell, wo.cursorline = false, false, false
-  wo.conceallevel, wo.concealcursor = 2, "nc"
+  wo.conceallevel, wo.concealcursor = M.conceallevel, "nc"
 end
 
 -- Use the same pane for a different chat, preserving the original source

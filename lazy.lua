@@ -83,13 +83,16 @@ return {
       local ft = opts.overrides.filetype or {}
       opts.overrides.filetype = ft
       ft.markdown = vim.tbl_deep_extend("keep", ft.markdown or {}, { latex = { enabled = false } })
+      -- Match harneov.window without loading Harneov for ordinary Markdown.
+      local v = vim.version()
+      local level = v.major == 0 and v.minor == 13 and v.patch == 0 and 1 or 2
       ft.harneov = vim.tbl_deep_extend("force", ft.harneov or {}, {
         render_modes = true,
         anti_conceal = { enabled = false },
         sign = { enabled = false },
         latex = { enabled = false },
         win_options = {
-          conceallevel = { default = 2, rendered = 2 },
+          conceallevel = { default = level, rendered = level },
           concealcursor = { default = "nc", rendered = "nc" },
         },
         heading = {

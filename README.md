@@ -606,6 +606,11 @@ diagnostics use `:checkhealth render-markdown`, `:checkhealth math-conceal`
 and `:checkhealth snacks`.
 If Codex cannot start, check `:echo exepath('codex')` inside Neovim.
 
+On Neovim 0.13.0, Harneov uses `conceallevel=1` in chat windows to avoid
+[a crash when wrapped Markdown is measured beside virtual lines](https://github.com/neovim/neovim/issues/43228).
+Wrapping and math rendering stay enabled. Hidden Markdown delimiters may
+occupy one space. The workaround leaves ordinary editing windows alone.
+
 Run the offline integration suite from the repository root with Python 3
 and Neovim. The rendering test also needs the Markdown parsers and optional
 Node dependencies. The rich rendering test needs the installed Lazy plugins.
@@ -625,4 +630,5 @@ nvim --headless -u NONE -i NONE -l tests/queue.lua
 nvim --headless -u NONE -i NONE -l tests/native.lua
 nvim --headless -u NONE -i NONE -l tests/render.lua
 nvim --headless -u NONE -i NONE -l tests/rich.lua
+nvim --headless -u NONE -i NONE -l tests/stream_layout.lua
 ```
